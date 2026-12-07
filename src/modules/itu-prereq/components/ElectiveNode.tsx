@@ -17,7 +17,7 @@ function ElectiveNodeComponent({ data }: NodeProps) {
   return (
     <div
       className={cn(
-        "group relative w-[232px] cursor-pointer rounded-xl border border-dashed bg-indigo-50/50 px-3.5 py-2.5 text-left transition-all duration-150 dark:bg-indigo-950/25",
+        "group relative h-[102px] w-[228px] cursor-pointer rounded-xl border border-dashed bg-indigo-50/50 px-3.5 py-2.5 text-left transition-all duration-150 dark:bg-indigo-950/25",
         state === "normal" &&
           "border-indigo-400/70 hover:border-indigo-500 hover:shadow-md dark:border-indigo-500/50",
         state === "selected" &&

@@ -39,17 +39,17 @@ const nodeTypes = {
 
 type LayoutDirection = "horizontal" | "vertical";
 
-const CARD_WIDTH = 232;
-const CARD_HEIGHT = 86;
+const CARD_WIDTH = 228;
+const CARD_HEIGHT = 102;
 
 const H_COL_GAP = 42;
-const H_COL_WIDTH = CARD_WIDTH + H_COL_GAP; // 274
+const H_COL_WIDTH = CARD_WIDTH + H_COL_GAP; // 270
 const H_ROW_GAP = 14;
-const H_TOP_OFFSET = 46;
+const H_TOP_OFFSET = 48;
 
-const V_ROW_GAP = 42;
-const V_ROW_HEIGHT = CARD_HEIGHT + V_ROW_GAP; // 128
-const V_COL_GAP = 14;
+const V_ROW_GAP = 56;
+const V_ROW_HEIGHT = CARD_HEIGHT + V_ROW_GAP; // 158
+const V_COL_GAP = 16;
 const V_LEFT_OFFSET = 128;
 
 function findChain(
@@ -135,11 +135,11 @@ function DiagramCanvas({
 
   const [fixedZoom, setFixedZoom] = useState(1);
 
-  // Frame 4 semesters along the primary axis AND fit the entire row/column along the cross axis at a fixed zoom
+  // Frame exactly 4 semesters at a comfortable, large readable size
   const frameFourSemesters = useCallback(
     (dir: LayoutDirection, currentGraph: ProgramGraphPayload) => {
       const rect = canvasWrapperRef.current?.getBoundingClientRect();
-      const width = rect?.width || 1180;
+      const width = rect?.width || 1280;
       const height = rect?.height || 720;
 
       const semCounts = new Map<number, number>();
@@ -152,19 +152,18 @@ function DiagramCanvas({
 
       let zoom = 1;
       if (dir === "horizontal") {
+        // Fit 4 semester columns horizontally and the tallest column vertically
         const neededW = visibleSemCount * H_COL_WIDTH - H_COL_GAP;
         const neededH =
           H_TOP_OFFSET + maxPerSem * CARD_HEIGHT + (maxPerSem - 1) * H_ROW_GAP;
         const zoomX = (width - pad) / neededW;
         const zoomY = (height - pad) / neededH;
-        zoom = Math.min(1.15, Math.max(0.45, Math.min(zoomX, zoomY)));
+        zoom = Math.min(1.12, Math.max(0.72, Math.min(zoomX, zoomY)));
       } else {
-        const neededW =
-          V_LEFT_OFFSET + maxPerSem * CARD_WIDTH + (maxPerSem - 1) * V_COL_GAP;
+        // Fit exactly 4 semester rows vertically so cards stay large and readable
         const neededH = visibleSemCount * V_ROW_HEIGHT - V_ROW_GAP;
-        const zoomX = (width - pad) / neededW;
         const zoomY = (height - pad) / neededH;
-        zoom = Math.min(1.1, Math.max(0.45, Math.min(zoomX, zoomY)));
+        zoom = Math.min(1.12, Math.max(0.85, zoomY));
       }
 
       setFixedZoom(zoom);
@@ -493,6 +492,28 @@ function DiagramCanvas({
     };
   }, [graph, selectedNodeId, chain, focusMode, layoutDir, positionedMap]);
 
+  // Bound panning so the user cannot scroll into infinite empty space
+  const translateExtent = useMemo<[[number, number], [number, number]]>(() => {
+    if (rfNodes.length === 0) {
+      return [
+        [-40, -40],
+        [1400, 900],
+      ];
+    }
+    let maxX = 0;
+    let maxY = 0;
+    for (const n of rfNodes) {
+      const w = n.id.startsWith("__sem_") && layoutDir === "vertical" ? 112 : CARD_WIDTH;
+      const h = n.id.startsWith("__sem_") ? 44 : CARD_HEIGHT;
+      if (n.position.x + w > maxX) maxX = n.position.x + w;
+      if (n.position.y + h > maxY) maxY = n.position.y + h;
+    }
+    return [
+      [-32, -32],
+      [maxX + 48, maxY + 48],
+    ];
+  }, [rfNodes, layoutDir]);
+
   const searchMatches = useMemo(() => {
     if (!graph || !searchQuery.trim()) return [];
     const q = searchQuery.trim().toLowerCase();
@@ -776,6 +797,7 @@ function DiagramCanvas({
               }}
               minZoom={fixedZoom}
               maxZoom={fixedZoom}
+              translateExtent={translateExtent}
               zoomOnScroll={false}
               zoomOnPinch={false}
               zoomOnDoubleClick={false}

@@ -36,7 +36,7 @@ function CourseNodeComponent({ data }: NodeProps) {
   return (
     <div
       className={cn(
-        "group relative w-[232px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3.5 py-2.5 text-left shadow-xs transition-all duration-150",
+        "group relative h-[102px] w-[228px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3.5 py-2.5 text-left shadow-xs transition-all duration-150",
         state === "normal" &&
           "border-[var(--border)] hover:border-blue-500/60 hover:shadow-md",
         state === "selected" &&
