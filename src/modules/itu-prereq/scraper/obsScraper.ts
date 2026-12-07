@@ -456,8 +456,11 @@ export interface EquivalencyPair {
 
 function extractLeadingCourseCode(text: string): string | null {
   const cleaned = text.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-  const match = cleaned.match(/^([A-ZÇĞİÖŞÜ]{2,6}\s+\d{3}[A-Z0-9]*)/i);
-  return match ? baseCourseCode(match[1]) : null;
+  const match = cleaned.match(
+    /^([A-ZÇĞİÖŞÜ]{2,6}\s+\d{3,4})([ELAB]{1,2}(?=$|\s))?/
+  );
+  if (!match) return null;
+  return baseCourseCode(`${match[1]}${match[2] ?? ""}`);
 }
 
 /**
