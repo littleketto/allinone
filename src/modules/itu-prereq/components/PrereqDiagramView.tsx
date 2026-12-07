@@ -241,16 +241,23 @@ function DiagramCanvas({
   }, [programs, selectedProgramKey]);
 
   const completedSummary = useMemo(() => {
-    if (!graph) return { count: 0, credits: 0 };
+    if (!graph) return { count: 0, credits: 0, remainingCredits: 0 };
     let count = 0;
     let credits = 0;
+    let totalCredits = 0;
     for (const n of graph.nodes) {
+      const cr = n.data.credits ?? 0;
+      totalCredits += cr;
       if (completedIds.has(n.id)) {
         count++;
-        credits += n.data.credits ?? 0;
+        credits += cr;
       }
     }
-    return { count, credits };
+    return {
+      count,
+      credits,
+      remainingCredits: Math.max(0, totalCredits - credits),
+    };
   }, [graph, completedIds]);
 
   const handleFacultyChange = (nextFaculty: string) => {
@@ -649,6 +656,9 @@ function DiagramCanvas({
               <>
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                   Tamamlanan: {completedSummary.count} ders ({completedSummary.credits} Kr)
+                </span>
+                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                  Kalan: {completedSummary.remainingCredits} Kr
                 </span>
                 <button
                   type="button"
