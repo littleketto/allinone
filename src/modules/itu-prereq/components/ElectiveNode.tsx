@@ -25,22 +25,22 @@ function ElectiveNodeComponent({ data }: NodeProps) {
     <div
       style={{ width }}
       className={cn(
-        "group relative flex h-[94px] cursor-pointer flex-col justify-between rounded-lg border border-dashed bg-white text-left transition-all duration-150 dark:bg-[#13161C]",
+        "group relative flex h-[94px] cursor-pointer flex-col justify-between rounded-lg border border-dashed text-left transition-all duration-150",
         "dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]",
         isCompact ? "px-2 py-1.5" : "px-2.5 py-2",
         state === "normal" &&
           !completed &&
-          "border-indigo-400/40 hover:border-indigo-400/70 dark:border-indigo-400/30 dark:hover:border-indigo-400/60",
+          "border-slate-300 bg-white hover:border-white/20 dark:border-white/15 dark:bg-[#12151C] dark:hover:border-white/25",
         state === "normal" &&
           completed &&
-          "border-emerald-500/25 bg-emerald-500/[0.05] opacity-60 hover:opacity-85 dark:bg-emerald-500/[0.05]",
+          "border-emerald-500/30 bg-emerald-50 dark:border-emerald-500/30 dark:bg-[#0F1D19]",
         state === "selected" &&
-          "border-indigo-500 ring-1 ring-indigo-500/50 shadow-lg",
+          "border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/50 shadow-lg dark:bg-[#131622]",
         state === "dimmed" && "border-white/[0.06] opacity-25"
       )}
     >
       <div className="flex items-center justify-between gap-1">
-        <span className="inline-flex items-center gap-1 rounded border border-indigo-500/25 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+        <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300">
           <Layers className="h-2.5 w-2.5" />
           SEÇMELİ
         </span>
@@ -59,8 +59,8 @@ function ElectiveNodeComponent({ data }: NodeProps) {
           className={cn(
             "flex h-4 w-4 items-center justify-center rounded border transition-colors",
             completed
-              ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-400"
-              : "border-slate-300 bg-transparent text-transparent hover:border-emerald-500/50 hover:text-emerald-400/60 dark:border-white/15"
+              ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-400"
+              : "border-slate-300 bg-transparent text-transparent hover:border-emerald-400/50 hover:text-emerald-400/60 dark:border-white/15"
           )}
         >
           <Check className="h-2.5 w-2.5 stroke-[2.75]" />
@@ -69,8 +69,11 @@ function ElectiveNodeComponent({ data }: NodeProps) {
 
       <div
         className={cn(
-          "font-medium leading-snug text-slate-800 dark:text-zinc-100",
-          isCompact ? "line-clamp-2 text-[10.5px]" : "line-clamp-2 text-[11.5px]"
+          "font-medium leading-snug",
+          isCompact ? "line-clamp-2 text-[10.5px]" : "line-clamp-2 text-[11.5px]",
+          completed
+            ? "text-slate-700 dark:text-slate-200"
+            : "text-slate-800 dark:text-slate-200"
         )}
         title={d.groupName}
       >
