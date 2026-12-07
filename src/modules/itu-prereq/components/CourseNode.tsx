@@ -2,7 +2,6 @@
 
 import React, { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ArrowDownRight, ArrowUpLeft } from "lucide-react";
 import { cn } from "@/core/lib/utils";
 import type { DiagramCourseNodeData } from "../types";
 
@@ -37,7 +36,7 @@ function CourseNodeComponent({ data }: NodeProps) {
   return (
     <div
       className={cn(
-        "group relative w-[232px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3 py-2 text-left shadow-xs transition-all duration-150",
+        "group relative w-[232px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3.5 py-2.5 text-left shadow-xs transition-all duration-150",
         state === "normal" &&
           "border-[var(--border)] hover:border-blue-500/60 hover:shadow-md",
         state === "selected" &&
@@ -52,13 +51,13 @@ function CourseNodeComponent({ data }: NodeProps) {
       <Handle
         type="target"
         position={isVertical ? Position.Top : Position.Left}
-        className="!h-2.5 !w-2.5 !border-0 !bg-slate-400 dark:!bg-slate-500"
+        className="!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500"
       />
 
-      <div className="mb-1 flex items-center justify-between gap-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <span
           className={cn(
-            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs font-bold tracking-wide",
+            "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-bold tracking-wide",
             branchBadgeColor(d.branchCode)
           )}
         >
@@ -66,33 +65,22 @@ function CourseNodeComponent({ data }: NodeProps) {
         </span>
         {d.credits !== null && (
           <span className="text-[11px] font-medium text-[var(--text-muted)]">
-            {d.credits} Kr{d.ects ? ` · ${d.ects} AKTS` : ""}
+            {d.credits} Kr
           </span>
         )}
       </div>
 
       <div
-        className="line-clamp-2 min-h-[32px] text-[13px] font-medium leading-tight text-[var(--text)]"
+        className="line-clamp-2 min-h-[36px] text-[13px] font-medium leading-snug text-[var(--text)]"
         title={d.title}
       >
         {d.title}
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-        <span className="inline-flex items-center gap-1" title="Ön şart sayısı">
-          <ArrowUpLeft className="h-3.5 w-3.5 text-amber-500" />
-          {d.prereqCount} ön şart
-        </span>
-        <span className="inline-flex items-center gap-1" title="Açtığı ders sayısı">
-          <ArrowDownRight className="h-3.5 w-3.5 text-emerald-500" />
-          {d.unlocksCount} açar
-        </span>
-      </div>
-
       <Handle
         type="source"
         position={isVertical ? Position.Bottom : Position.Right}
-        className="!h-2.5 !w-2.5 !border-0 !bg-slate-400 dark:!bg-slate-500"
+        className="!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500"
       />
     </div>
   );

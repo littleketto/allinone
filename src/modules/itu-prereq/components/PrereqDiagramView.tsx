@@ -4,9 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import {
   Background,
-  Controls,
   MarkerType,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -42,15 +40,15 @@ const nodeTypes = {
 type LayoutDirection = "horizontal" | "vertical";
 
 const CARD_WIDTH = 232;
-const CARD_HEIGHT = 104;
+const CARD_HEIGHT = 86;
 
 const H_COL_GAP = 42;
 const H_COL_WIDTH = CARD_WIDTH + H_COL_GAP; // 274
 const H_ROW_GAP = 14;
 const H_TOP_OFFSET = 46;
 
-const V_ROW_GAP = 44;
-const V_ROW_HEIGHT = CARD_HEIGHT + V_ROW_GAP; // 148
+const V_ROW_GAP = 42;
+const V_ROW_HEIGHT = CARD_HEIGHT + V_ROW_GAP; // 128
 const V_COL_GAP = 14;
 const V_LEFT_OFFSET = 128;
 
@@ -135,7 +133,9 @@ function DiagramCanvas({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // Frame 4 semesters along the primary axis AND fit the entire row/column along the cross axis
+  const [fixedZoom, setFixedZoom] = useState(1);
+
+  // Frame 4 semesters along the primary axis AND fit the entire row/column along the cross axis at a fixed zoom
   const frameFourSemesters = useCallback(
     (dir: LayoutDirection, currentGraph: ProgramGraphPayload) => {
       const rect = canvasWrapperRef.current?.getBoundingClientRect();
@@ -150,25 +150,25 @@ function DiagramCanvas({
       const visibleSemCount = Math.min(4, Math.max(1, currentGraph.semesters.length));
       const pad = 32;
 
+      let zoom = 1;
       if (dir === "horizontal") {
-        // Primary axis (X): 4 semesters; Cross axis (Y): full tallest column
         const neededW = visibleSemCount * H_COL_WIDTH - H_COL_GAP;
         const neededH =
           H_TOP_OFFSET + maxPerSem * CARD_HEIGHT + (maxPerSem - 1) * H_ROW_GAP;
         const zoomX = (width - pad) / neededW;
         const zoomY = (height - pad) / neededH;
-        const zoom = Math.min(1.12, Math.max(0.38, Math.min(zoomX, zoomY)));
-        setViewport({ x: 16, y: 16, zoom }, { duration: 280 });
+        zoom = Math.min(1.15, Math.max(0.45, Math.min(zoomX, zoomY)));
       } else {
-        // Primary axis (Y): 4 semesters; Cross axis (X): full widest row
         const neededW =
           V_LEFT_OFFSET + maxPerSem * CARD_WIDTH + (maxPerSem - 1) * V_COL_GAP;
         const neededH = visibleSemCount * V_ROW_HEIGHT - V_ROW_GAP;
         const zoomX = (width - pad) / neededW;
         const zoomY = (height - pad) / neededH;
-        const zoom = Math.min(1.08, Math.max(0.38, Math.min(zoomX, zoomY)));
-        setViewport({ x: 16, y: 16, zoom }, { duration: 280 });
+        zoom = Math.min(1.1, Math.max(0.45, Math.min(zoomX, zoomY)));
       }
+
+      setFixedZoom(zoom);
+      setViewport({ x: 16, y: 16, zoom }, { duration: 0 });
     },
     [setViewport]
   );
@@ -516,9 +516,9 @@ function DiagramCanvas({
     setSearchOpen(false);
     setSearchQuery("");
     if (pos) {
-      setCenter(pos.x + 124, pos.y + 63, {
-        zoom: 1.05,
-        duration: 350,
+      setCenter(pos.x + 116, pos.y + 43, {
+        zoom: fixedZoom,
+        duration: 300,
       });
     }
   };
@@ -774,18 +774,15 @@ function DiagramCanvas({
                 setFocusMode(false);
                 setSearchOpen(false);
               }}
-              minZoom={0.35}
-              maxZoom={1.75}
+              minZoom={fixedZoom}
+              maxZoom={fixedZoom}
+              zoomOnScroll={false}
+              zoomOnPinch={false}
+              zoomOnDoubleClick={false}
+              panOnScroll
               proOptions={{ hideAttribution: true }}
             >
               <Background gap={20} size={1} />
-              <Controls showInteractive={false} />
-              <MiniMap
-                className="hidden sm:block"
-                pannable
-                zoomable
-                nodeStrokeWidth={2}
-              />
             </ReactFlow>
           </div>
         )}
