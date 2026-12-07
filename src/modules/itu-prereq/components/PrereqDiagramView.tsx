@@ -124,7 +124,7 @@ function DiagramCanvas({
 
   const [fixedZoom, setFixedZoom] = useState(1);
 
-  // Fit every course in the widest semester row horizontally and show ~4 semesters vertically
+  // Fit every course in the widest semester row horizontally and center the tree on screen
   const frameVerticalView = useCallback(
     (currentGraph: ProgramGraphPayload) => {
       const rect = canvasWrapperRef.current?.getBoundingClientRect();
@@ -136,21 +136,21 @@ function DiagramCanvas({
         semCounts.set(n.data.semester, (semCounts.get(n.data.semester) ?? 0) + 1);
       }
       const maxPerSem = Math.max(1, ...Array.from(semCounts.values()));
-      const pad = 28;
+      const pad = 32;
 
-      // Exact width required so ALL courses in a row fit on screen
       const neededW =
         LEFT_OFFSET + maxPerSem * CARD_WIDTH + (maxPerSem - 1) * COL_GAP;
       const zoomX = (width - pad) / neededW;
 
-      // Also ensure we don't zoom in excessively if a semester has few courses
       const visibleSemCount = Math.min(4, Math.max(1, currentGraph.semesters.length));
       const neededH = visibleSemCount * ROW_HEIGHT - ROW_GAP;
       const zoomY = (height - pad) / neededH;
 
       const zoom = Math.min(zoomX, zoomY, 1.05);
+      const centeredX = Math.max(12, (width - neededW * zoom) / 2);
+
       setFixedZoom(zoom);
-      setViewport({ x: 14, y: 14, zoom }, { duration: 0 });
+      setViewport({ x: centeredX, y: 14, zoom }, { duration: 0 });
     },
     [setViewport]
   );
@@ -424,14 +424,15 @@ function DiagramCanvas({
           : isDescendantEdge
           ? "#10b981"
           : e.relation === "OR"
-          ? "#8b5cf6"
-          : "#64748b";
+          ? "#a78bfa"
+          : "#94a3b8";
 
         return {
           id: e.id,
           source: e.source,
           target: e.target,
-          type: "smoothstep",
+          type: "default",
+          zIndex: isHighlighted ? 20 : 5,
           animated: Boolean(isHighlighted),
           label: e.relation === "OR" ? "VEYA" : undefined,
           labelStyle: {
@@ -445,15 +446,15 @@ function DiagramCanvas({
           },
           style: {
             stroke,
-            strokeWidth: isHighlighted ? 2.5 : 1.6,
+            strokeWidth: isHighlighted ? 2.6 : 1.7,
             strokeDasharray: e.relation === "OR" ? "6 4" : undefined,
-            opacity: isDimmed ? 0.12 : isHighlighted ? 1 : 0.65,
+            opacity: isDimmed ? 0.1 : isHighlighted ? 1 : 0.78,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
             color: stroke,
-            width: 16,
-            height: 16,
+            width: 15,
+            height: 15,
           },
         };
       });
@@ -481,8 +482,8 @@ function DiagramCanvas({
       if (n.position.y + h > maxY) maxY = n.position.y + h;
     }
     return [
-      [-16, -16],
-      [maxX + 24, maxY + 32],
+      [-120, -16],
+      [maxX + 120, maxY + 32],
     ];
   }, [rfNodes]);
 
