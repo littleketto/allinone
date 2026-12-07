@@ -2,7 +2,7 @@
 
 import React, { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check, Lock } from "lucide-react";
+import { Check, Lock, LockOpen } from "lucide-react";
 import { cn } from "@/core/lib/utils";
 import type { DiagramCourseNodeData } from "../types";
 
@@ -118,10 +118,18 @@ function CourseNodeComponent({ data }: NodeProps) {
         </span>
 
         <div className="flex shrink-0 items-center gap-1">
+          {unlocked && (
+            <span
+              title="Ön şartları tamamlandı — Alınabilir"
+              className="text-emerald-400"
+            >
+              <LockOpen className="h-3 w-3" />
+            </span>
+          )}
           {locked && (
             <span
               title="Ön şartı henüz tamamlanmadı (Kilitli)"
-              className="text-zinc-500"
+              className="text-amber-500/85"
             >
               <Lock className="h-3 w-3" />
             </span>
@@ -166,11 +174,6 @@ function CourseNodeComponent({ data }: NodeProps) {
       {/* Footer: Monospace Credit */}
       <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-500">
         <span>{d.credits !== null ? `${d.credits} Kr` : "—"}</span>
-        {unlocked && !isCompact && (
-          <span className="font-sans text-[9.5px] font-medium text-blue-400">
-            Alınabilir
-          </span>
-        )}
       </div>
 
       <Handle
