@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Background,
   Controls,
@@ -15,6 +16,7 @@ import {
 import {
   AlertCircle,
   ArrowDownUp,
+  ArrowLeft,
   ArrowLeftRight,
   Loader2,
   RefreshCw,
@@ -526,15 +528,25 @@ function DiagramCanvas({
       {/* Top Toolbar with 3-step Cascading Selector */}
       <div className="flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-sm font-bold tracking-tight sm:text-base">
-              İTÜ Ön Şart Diyagramı
-            </h1>
-            <p className="truncate text-[11px] text-[var(--text-muted)]">
-              {activeProgram
-                ? `${activeProgram.facultyName} · ${activeProgram.programName}`
-                : `${programs.length} müfredat planı yüklü`}
-            </p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              href="/"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
+              title="Ana Panele Dön"
+              aria-label="Ana Panele Dön"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold tracking-tight sm:text-base">
+                İTÜ Ön Şart Diyagramı
+              </h1>
+              <p className="truncate text-[11px] text-[var(--text-muted)]">
+                {activeProgram
+                  ? `${activeProgram.facultyName} · ${activeProgram.programName}`
+                  : `${programs.length} müfredat planı yüklü`}
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

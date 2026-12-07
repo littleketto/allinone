@@ -149,15 +149,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
+  const isModulePage = pathname !== "/";
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--text)]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] lg:block">
-        {navContent}
-      </aside>
+      {/* Desktop Sidebar (only on home dashboard) */}
+      {!isModulePage && (
+        <aside className="hidden w-64 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] lg:block">
+          {navContent}
+        </aside>
+      )}
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
+      {/* Mobile Drawer (only on home dashboard) */}
+      {!isModulePage && mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
@@ -171,30 +175,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Mobile Header */}
-        <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-3 lg:hidden">
-          <div className="flex items-center gap-2">
+        {/* Mobile Header (only on home dashboard) */}
+        {!isModulePage && (
+          <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-3 lg:hidden">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setMobileOpen(true)}
+                className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                aria-label="Menüyü aç"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <span className="text-sm font-bold tracking-tight">All-in-One</span>
+            </div>
             <button
-              onClick={() => setMobileOpen(true)}
+              onClick={toggleTheme}
               className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
-              aria-label="Menüyü aç"
+              aria-label="Temayı değiştir"
             >
-              <Menu className="h-5 w-5" />
+              {isDark ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
             </button>
-            <span className="text-sm font-bold tracking-tight">All-in-One</span>
-          </div>
-          <button
-            onClick={toggleTheme}
-            className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
-            aria-label="Temayı değiştir"
-          >
-            {isDark ? (
-              <Sun className="h-4 w-4 text-amber-400" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-          </button>
-        </header>
+          </header>
+        )}
 
         <main className="min-h-0 flex-1 overflow-auto">{children}</main>
       </div>
