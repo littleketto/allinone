@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import {
   Background,
+  BackgroundVariant,
   MarkerType,
   PanOnScrollMode,
   ReactFlow,
@@ -32,9 +33,9 @@ const nodeTypes = {
 
 const MAX_CARD_WIDTH = 184;
 const MIN_CARD_WIDTH = 82;
-const CARD_HEIGHT = 104;
+const CARD_HEIGHT = 94;
 const ROW_GAP = 54;
-const ROW_HEIGHT = CARD_HEIGHT + ROW_GAP; // 158
+const ROW_HEIGHT = CARD_HEIGHT + ROW_GAP; // 148
 const HEADER_WIDTH = 108;
 const HEADER_GAP = 14;
 
@@ -113,6 +114,7 @@ function DiagramCanvas({
   const [error, setError] = useState<string | null>(null);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => new Set());
 
@@ -177,7 +179,7 @@ function DiagramCanvas({
     return () => ro.disconnect();
   }, [graph]);
 
-  // Fixed zoom based purely on showing 4 semesters vertically (never zooms out for wide rows)
+  // Fixed zoom based purely on showing 4 semesters vertically
   const fixedZoom = useMemo(() => {
     const visibleSemCount = Math.min(
       4,
@@ -187,7 +189,7 @@ function DiagramCanvas({
     return Math.min(1, Math.max(0.75, (canvasSize.height - 28) / neededH));
   }, [canvasSize.height, graph]);
 
-  // Invisible centered bounding box for course cards (excluding semester label badges)
+  // Invisible centered bounding box for course cards
   const layoutMetrics = useMemo(() => {
     const flowW = canvasSize.width / fixedZoom;
     const sideReserve = HEADER_WIDTH + HEADER_GAP + 20;
@@ -197,7 +199,6 @@ function DiagramCanvas({
     return { flowW, boxWidth, boxLeft, headerX };
   }, [canvasSize.width, fixedZoom]);
 
-  // Keep viewport anchored at (0, 14) with fixedZoom whenever graph or canvas size changes
   useEffect(() => {
     if (!graph) return;
     const timer = setTimeout(() => {
@@ -288,6 +289,7 @@ function DiagramCanvas({
     setLoading(true);
     setError(null);
     setSelectedNodeId(null);
+    setHoveredNodeId(null);
     setFocusMode(false);
     try {
       const res = await fetch(`/api/itu-prereq/programs/${programId}`);
@@ -315,14 +317,21 @@ function DiagramCanvas({
     return graph.nodes.find((n) => n.id === selectedNodeId) ?? null;
   }, [graph, selectedNodeId]);
 
+  const activeFocusId = selectedNodeId ?? hoveredNodeId;
+
+  const activeFocusNode = useMemo(() => {
+    if (!graph || !activeFocusId) return null;
+    return graph.nodes.find((n) => n.id === activeFocusId) ?? null;
+  }, [graph, activeFocusId]);
+
   const chain = useMemo(() => {
-    if (!graph || !selectedNodeId || selectedNode?.data.kind !== "course") {
+    if (!graph || !activeFocusId || activeFocusNode?.data.kind !== "course") {
       return null;
     }
-    return findChain(selectedNodeId, graph.edges);
-  }, [graph, selectedNodeId, selectedNode]);
+    return findChain(activeFocusId, graph.edges);
+  }, [graph, activeFocusId, activeFocusNode]);
 
-  // Compute centered positions inside the invisible bounding box; shrink cards only when a row has many courses
+  // Compute centered positions inside the invisible bounding box
   const positionedMap = useMemo(() => {
     const map = new Map<
       string,
@@ -369,10 +378,10 @@ function DiagramCanvas({
     if (!graph) return { rfNodes: [] as Node[], rfEdges: [] as Edge[] };
 
     const activeSet =
-      selectedNodeId && chain
-        ? new Set([selectedNodeId, ...chain.ancestors, ...chain.descendants])
-        : selectedNodeId
-        ? new Set([selectedNodeId])
+      activeFocusId && chain
+        ? new Set([activeFocusId, ...chain.ancestors, ...chain.descendants])
+        : activeFocusId
+        ? new Set([activeFocusId])
         : null;
 
     const semesterCounts = new Map<number, number>();
@@ -389,7 +398,7 @@ function DiagramCanvas({
     const headerNodes: Node[] = graph.semesters.map((sem, idx) => ({
       id: `__sem_${sem}`,
       type: "semesterHeader",
-      position: { x: layoutMetrics.headerX, y: idx * ROW_HEIGHT + 28 },
+      position: { x: layoutMetrics.headerX, y: idx * ROW_HEIGHT + 22 },
       draggable: false,
       selectable: false,
       focusable: false,
@@ -413,14 +422,15 @@ function DiagramCanvas({
           | "dimmed"
           | "normal" = "normal";
 
-        if (selectedNodeId) {
-          if (n.id === selectedNodeId) {
+        if (activeFocusId) {
+          if (n.id === activeFocusId) {
             highlightState = "selected";
           } else if (chain?.ancestors.has(n.id)) {
             highlightState = "ancestor";
           } else if (chain?.descendants.has(n.id)) {
             highlightState = "descendant";
-          } else {
+          } else if (selectedNodeId) {
+            // Only dim unrelated nodes on explicit click, keep hover crisp
             highlightState = "dimmed";
           }
         }
@@ -463,51 +473,50 @@ function DiagramCanvas({
       .filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
       .map((e) => {
         const isAncestorEdge =
-          selectedNodeId &&
+          activeFocusId &&
           chain &&
-          (e.target === selectedNodeId || chain.ancestors.has(e.target)) &&
-          (chain.ancestors.has(e.source) || e.source === selectedNodeId);
+          (e.target === activeFocusId || chain.ancestors.has(e.target)) &&
+          (chain.ancestors.has(e.source) || e.source === activeFocusId);
 
         const isDescendantEdge =
-          selectedNodeId &&
+          activeFocusId &&
           chain &&
-          (e.source === selectedNodeId || chain.descendants.has(e.source)) &&
-          (chain.descendants.has(e.target) || e.target === selectedNodeId);
+          (e.source === activeFocusId || chain.descendants.has(e.source)) &&
+          (chain.descendants.has(e.target) || e.target === activeFocusId);
 
         const isHighlighted = Boolean(isAncestorEdge || isDescendantEdge);
-        const isDimmed = Boolean(selectedNodeId && !isHighlighted);
+        const isDimmed = Boolean(activeFocusId && !isHighlighted);
 
         const stroke = isAncestorEdge
           ? "#f59e0b"
           : isDescendantEdge
           ? "#10b981"
           : e.relation === "OR"
-          ? "#a78bfa"
+          ? "#8b5cf6"
           : "#94a3b8";
 
         return {
           id: e.id,
           source: e.source,
           target: e.target,
-          type: "default",
+          type: "smoothstep",
           zIndex: isHighlighted ? 20 : 0,
-          animated: Boolean(isHighlighted),
-          label: e.relation === "OR" ? "VEYA" : undefined,
+          animated: isHighlighted,
+          label: isHighlighted && e.relation === "OR" ? "VEYA" : undefined,
           labelStyle: {
-            fontSize: 10,
+            fontSize: 9.5,
             fontWeight: 700,
             fill: stroke,
-            opacity: isDimmed ? 0.1 : isHighlighted ? 1 : 0.45,
           },
           labelBgStyle: {
             fill: "var(--surface)",
-            fillOpacity: isHighlighted ? 0.9 : 0.65,
+            fillOpacity: 0.92,
           },
           style: {
             stroke,
-            strokeWidth: isHighlighted ? 2.4 : 1.25,
-            strokeDasharray: e.relation === "OR" ? "6 4" : undefined,
-            opacity: isDimmed ? 0.07 : isHighlighted ? 0.95 : 0.28,
+            strokeWidth: isHighlighted ? 2.2 : 1.2,
+            strokeDasharray: e.relation === "OR" ? "5 4" : undefined,
+            opacity: isDimmed ? 0.04 : isHighlighted ? 1 : 0.08,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
@@ -524,6 +533,7 @@ function DiagramCanvas({
     };
   }, [
     graph,
+    activeFocusId,
     selectedNodeId,
     chain,
     focusMode,
@@ -533,7 +543,7 @@ function DiagramCanvas({
     toggleCompleted,
   ]);
 
-  // Bound panning: strictly locked horizontally (centered) and bounded vertically to semesters
+  // Bound panning: strictly locked horizontally and bounded vertically to semesters
   const translateExtent = useMemo<[[number, number], [number, number]]>(() => {
     const minFlowX = 0;
     const maxFlowX = layoutMetrics.flowW;
@@ -559,7 +569,7 @@ function DiagramCanvas({
     const pos = positionedMap.get(nodeId);
     setSelectedNodeId(nodeId);
     if (pos) {
-      setCenter(layoutMetrics.flowW / 2, pos.y + 52, {
+      setCenter(layoutMetrics.flowW / 2, pos.y + 47, {
         zoom: fixedZoom,
         duration: 300,
       });
@@ -567,31 +577,56 @@ function DiagramCanvas({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      {/* Top Toolbar with 3-step Cascading Selector */}
-      <div className="flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-4">
-        <div className="grid grid-cols-[32px_1fr_32px] items-center gap-2">
-          <Link
-            href="/"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
-            title="Ana Panele Dön"
-            aria-label="Ana Panele Dön"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <h1 className="text-center text-sm font-bold tracking-tight sm:text-base">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--bg)]">
+      {/* Compact Linear-style Header */}
+      <div className="flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--surface)]/95 px-3 py-2 backdrop-blur-md sm:px-4">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <div className="flex items-center">
+            <Link
+              href="/"
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] transition-colors hover:border-white/20 hover:text-[var(--text)]"
+              title="Ana Panele Dön"
+              aria-label="Ana Panele Dön"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <h1 className="text-center text-sm font-semibold tracking-tight">
             İTÜ Ön Şart Diyagramı
           </h1>
-          <div aria-hidden="true" />
+
+          <div className="flex items-center justify-end gap-2">
+            {completedIds.size > 0 && (
+              <div className="flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--bg)]/80 px-2 py-1 font-mono text-[11px]">
+                <span className="text-emerald-400">
+                  {completedSummary.credits} Kr
+                </span>
+                <span className="text-zinc-600">/</span>
+                <span className="text-zinc-400">
+                  {completedSummary.remainingCredits} Kalan
+                </span>
+                <button
+                  type="button"
+                  onClick={resetCompleted}
+                  className="ml-0.5 rounded p-0.5 text-zinc-500 transition-colors hover:text-red-400"
+                  title="Tüm tikleri kaldır ve varsayılana sıfırla"
+                  aria-label="Tikleri sıfırla"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Cascading Faculty -> Program -> Curriculum Year Selectors */}
+        {/* Compact Cascading Selectors */}
         {programs.length > 0 && (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <select
               value={selectedFaculty}
               onChange={(e) => handleFacultyChange(e.target.value)}
-              className="w-full truncate rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-blue-500"
+              className="h-8 w-full truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs font-medium outline-none transition-colors focus:border-blue-500"
               aria-label="Fakülte seçin"
             >
               {faculties.map((fac) => (
@@ -604,7 +639,7 @@ function DiagramCanvas({
             <select
               value={selectedProgramKey}
               onChange={(e) => handleProgramChange(e.target.value)}
-              className="w-full truncate rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-blue-500"
+              className="h-8 w-full truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs font-medium outline-none transition-colors focus:border-blue-500"
               aria-label="Bölüm / Program seçin"
             >
               {facultyPrograms.map((fp) => (
@@ -617,7 +652,7 @@ function DiagramCanvas({
             <select
               value={selectedProgramId ?? ""}
               onChange={(e) => setSelectedProgramId(Number(e.target.value))}
-              className="w-full truncate rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-blue-500"
+              className="h-8 w-full truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs font-medium outline-none transition-colors focus:border-blue-500"
               aria-label="Müfredat dönemi seçin"
             >
               {programPeriods.map((p) => (
@@ -629,57 +664,6 @@ function DiagramCanvas({
           </div>
         )}
       </div>
-
-      {/* Legend + Stats Bar */}
-      {graph && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)]/70 px-3 py-1.5 text-[11px] text-[var(--text-muted)] sm:px-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-0.5 w-4 bg-slate-500" />
-              VE (Zorunlu)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-violet-500" />
-              VEYA (Alternatif)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />
-              Üst Zincir (Ön Şart)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              Alt Zincir (Açtığı Dersler)
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            {completedIds.size > 0 && (
-              <>
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                  Tamamlanan: {completedSummary.count} ders ({completedSummary.credits} Kr)
-                </span>
-                <span className="font-semibold text-amber-600 dark:text-amber-400">
-                  Kalan: {completedSummary.remainingCredits} Kr
-                </span>
-                <button
-                  type="button"
-                  onClick={resetCompleted}
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-red-500/50 hover:text-red-500"
-                  title="Tüm tikleri kaldır ve varsayılana sıfırla"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>Tikleri Sıfırla</span>
-                </button>
-                <span className="hidden sm:inline">·</span>
-              </>
-            )}
-            <span className="hidden sm:inline">{graph.stats.totalCompulsory} zorunlu</span>
-            <span className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline">{graph.stats.totalElectiveSlots} seçmeli havuz</span>
-            <span className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline">{graph.stats.totalEdges} bağlantı</span>
-          </div>
-        </div>
-      )}
 
       {error && (
         <div className="flex items-center gap-2 border-b border-red-500/20 bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300">
@@ -702,7 +686,7 @@ function DiagramCanvas({
           </div>
         ) : loading && !graph ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
-            <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+            <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
             <span>Diyagram hazırlanıyor...</span>
           </div>
         ) : (
@@ -716,6 +700,13 @@ function DiagramCanvas({
                 setSelectedNodeId((prev) =>
                   prev === node.id ? null : node.id
                 );
+              }}
+              onNodeMouseEnter={(_, node) => {
+                if (node.id.startsWith("__sem_")) return;
+                setHoveredNodeId(node.id);
+              }}
+              onNodeMouseLeave={() => {
+                setHoveredNodeId(null);
               }}
               onPaneClick={() => {
                 setSelectedNodeId(null);
@@ -732,8 +723,35 @@ function DiagramCanvas({
               panOnScrollMode={PanOnScrollMode.Vertical}
               proOptions={{ hideAttribution: true }}
             >
-              <Background gap={20} size={1} />
+              <Background
+                variant={BackgroundVariant.Dots}
+                color="rgba(255, 255, 255, 0.03)"
+                gap={20}
+                size={1.2}
+              />
             </ReactFlow>
+
+            {/* Floating Translucent Legend Badge */}
+            {graph && (
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-3 rounded-lg border border-slate-200 bg-white/80 px-3 py-1.5 text-[11px] text-slate-600 shadow-lg backdrop-blur-md dark:border-white/[0.08] dark:bg-[#13161C]/80 dark:text-zinc-400 sm:flex">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-3.5 bg-slate-400" />
+                  VE
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-violet-400" />
+                  VEYA
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
+                  Ön Şart
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
+                  Açtığı
+                </span>
+              </div>
+            )}
           </div>
         )}
 
