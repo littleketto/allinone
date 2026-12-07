@@ -16,7 +16,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Loader2,
-  RefreshCw,
   Search,
   X,
 } from "lucide-react";
@@ -98,7 +97,7 @@ function DiagramCanvas({
   const { setCenter, setViewport } = useReactFlow();
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
 
-  const [programs, setPrograms] = useState<ProgramSummary[]>(initialPrograms);
+  const [programs] = useState<ProgramSummary[]>(initialPrograms);
   const initialPick = useMemo(
     () => pickInitialProgram(initialPrograms),
     [initialPrograms]
@@ -116,7 +115,6 @@ function DiagramCanvas({
 
   const [graph, setGraph] = useState<ProgramGraphPayload | null>(null);
   const [loading, setLoading] = useState(false);
-  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -258,56 +256,6 @@ function DiagramCanvas({
       loadProgramGraph(selectedProgramId);
     }
   }, [selectedProgramId, loadProgramGraph]);
-
-  // Synced viewport effect is handled above via fixedZoom + ResizeObserver
-
-  const handleSyncCurrentProgram = async () => {
-    setSyncing(true);
-    setError(null);
-    try {
-      const payload =
-        activeProgram?.facultyId && activeProgram?.programCode
-          ? {
-              facultyId: activeProgram.facultyId,
-              facultyName: activeProgram.facultyName,
-              planType: activeProgram.planType,
-              programCode: activeProgram.programCode,
-              programName: activeProgram.programName,
-              language: activeProgram.language,
-            }
-          : undefined;
-
-      const res = await fetch("/api/itu-prereq/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: payload ? JSON.stringify(payload) : undefined,
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "İTÜ ÖBS senkronizasyonu başarısız.");
-      }
-
-      const listRes = await fetch("/api/itu-prereq/programs");
-      const listData = await listRes.json();
-      const updatedPrograms: ProgramSummary[] = listData.programs ?? [];
-      setPrograms(updatedPrograms);
-
-      if (selectedProgramId) {
-        await loadProgramGraph(selectedProgramId);
-      } else {
-        const pick = pickInitialProgram(updatedPrograms);
-        if (pick) {
-          setSelectedFaculty(pick.facultyName);
-          setSelectedProgramKey(`${pick.facultyName}::${pick.programName}`);
-          setSelectedProgramId(pick.id);
-        }
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Senkronizasyon hatası.");
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const selectedNode: DiagramNode | null = useMemo(() => {
     if (!graph || !selectedNodeId) return null;
@@ -628,17 +576,6 @@ function DiagramCanvas({
                 </div>
               )}
             </div>
-
-            <button
-              onClick={handleSyncCurrentProgram}
-              disabled={syncing}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
-              />
-              <span>{syncing ? "Güncelleniyor..." : "Bölümü Güncelle"}</span>
-            </button>
           </div>
         </div>
 
@@ -727,23 +664,15 @@ function DiagramCanvas({
 
       {/* Canvas + Detail Panel */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {programs.length === 0 && !syncing ? (
+        {programs.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
             <p className="text-sm font-semibold">
               Henüz senkronize edilmiş müfredat yok
             </p>
             <p className="mt-1 max-w-md text-xs text-[var(--text-muted)]">
-              Yukarıdaki &quot;Bölümü Güncelle&quot; butonuna basarak veya
-              terminalden <code>npm run sync:all</code> çalıştırarak tüm İTÜ
-              programlarını çekebilirsin.
+              Terminalden <code>npm run sync:all</code> çalıştırarak tüm İTÜ
+              programlarını veritabanına aktarabilirsin.
             </p>
-            <button
-              onClick={handleSyncCurrentProgram}
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              İTÜ ÖBS&apos;den Şimdi Çek
-            </button>
           </div>
         ) : loading && !graph ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
