@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Background,
   MarkerType,
+  PanOnScrollMode,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -123,6 +124,7 @@ function DiagramCanvas({
   const [searchOpen, setSearchOpen] = useState(false);
 
   const [fixedZoom, setFixedZoom] = useState(1);
+  const [xPanBounds, setXPanBounds] = useState<[number, number]>([-16, 1600]);
 
   // Fit every course in the widest semester row horizontally and center the tree on screen
   const frameVerticalView = useCallback(
@@ -148,6 +150,11 @@ function DiagramCanvas({
 
       const zoom = Math.min(zoomX, zoomY, 1.05);
       const centeredX = Math.max(12, (width - neededW * zoom) / 2);
+
+      // Lock horizontal translateExtent exactly to the centered viewport
+      const minFlowX = -centeredX / zoom;
+      const maxFlowX = (width - centeredX) / zoom;
+      setXPanBounds([minFlowX, maxFlowX]);
 
       setFixedZoom(zoom);
       setViewport({ x: centeredX, y: 14, zoom }, { duration: 0 });
@@ -465,27 +472,25 @@ function DiagramCanvas({
     };
   }, [graph, selectedNodeId, chain, focusMode, positionedMap]);
 
-  // Bound panning so the user cannot scroll into infinite empty space
+  // Bound panning: locked horizontally (centered) and bounded vertically to semesters
   const translateExtent = useMemo<[[number, number], [number, number]]>(() => {
+    const [minFlowX, maxFlowX] = xPanBounds;
     if (rfNodes.length === 0) {
       return [
-        [-20, -20],
-        [1400, 900],
+        [minFlowX, -16],
+        [maxFlowX, 900],
       ];
     }
-    let maxX = 0;
     let maxY = 0;
     for (const n of rfNodes) {
-      const w = n.id.startsWith("__sem_") ? 96 : CARD_WIDTH;
       const h = n.id.startsWith("__sem_") ? 44 : CARD_HEIGHT;
-      if (n.position.x + w > maxX) maxX = n.position.x + w;
       if (n.position.y + h > maxY) maxY = n.position.y + h;
     }
     return [
-      [-120, -16],
-      [maxX + 120, maxY + 32],
+      [minFlowX, -16],
+      [maxFlowX, maxY + 32],
     ];
-  }, [rfNodes]);
+  }, [rfNodes, xPanBounds]);
 
   const searchMatches = useMemo(() => {
     if (!graph || !searchQuery.trim()) return [];
@@ -741,7 +746,9 @@ function DiagramCanvas({
               zoomOnScroll={false}
               zoomOnPinch={false}
               zoomOnDoubleClick={false}
+              panOnDrag={false}
               panOnScroll
+              panOnScrollMode={PanOnScrollMode.Vertical}
               proOptions={{ hideAttribution: true }}
             >
               <Background gap={20} size={1} />
