@@ -36,12 +36,13 @@ const nodeTypes = {
   semesterHeader: SemesterHeaderNode,
 };
 
-const CARD_WIDTH = 176;
+const MAX_CARD_WIDTH = 184;
+const MIN_CARD_WIDTH = 82;
 const CARD_HEIGHT = 104;
 const ROW_GAP = 54;
 const ROW_HEIGHT = CARD_HEIGHT + ROW_GAP; // 158
-const COL_GAP = 10;
-const LEFT_OFFSET = 108;
+const HEADER_WIDTH = 92;
+const HEADER_GAP = 16;
 
 function findChain(
   startId: string,
@@ -123,44 +124,51 @@ function DiagramCanvas({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const [fixedZoom, setFixedZoom] = useState(1);
-  const [xPanBounds, setXPanBounds] = useState<[number, number]>([-16, 1600]);
+  const [canvasSize, setCanvasSize] = useState({ width: 1280, height: 720 });
 
-  // Fit every course in the widest semester row horizontally and center the tree on screen
-  const frameVerticalView = useCallback(
-    (currentGraph: ProgramGraphPayload) => {
-      const rect = canvasWrapperRef.current?.getBoundingClientRect();
-      const width = rect?.width || 1280;
-      const height = rect?.height || 720;
-
-      const semCounts = new Map<number, number>();
-      for (const n of currentGraph.nodes) {
-        semCounts.set(n.data.semester, (semCounts.get(n.data.semester) ?? 0) + 1);
+  useEffect(() => {
+    const el = canvasWrapperRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setCanvasSize({ width: rect.width, height: rect.height });
       }
-      const maxPerSem = Math.max(1, ...Array.from(semCounts.values()));
-      const pad = 32;
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [graph]);
 
-      const neededW =
-        LEFT_OFFSET + maxPerSem * CARD_WIDTH + (maxPerSem - 1) * COL_GAP;
-      const zoomX = (width - pad) / neededW;
+  // Fixed zoom based purely on showing 4 semesters vertically (never zooms out for wide rows)
+  const fixedZoom = useMemo(() => {
+    const visibleSemCount = Math.min(
+      4,
+      Math.max(1, graph?.semesters.length ?? 4)
+    );
+    const neededH = visibleSemCount * ROW_HEIGHT - ROW_GAP;
+    return Math.min(1, Math.max(0.75, (canvasSize.height - 28) / neededH));
+  }, [canvasSize.height, graph]);
 
-      const visibleSemCount = Math.min(4, Math.max(1, currentGraph.semesters.length));
-      const neededH = visibleSemCount * ROW_HEIGHT - ROW_GAP;
-      const zoomY = (height - pad) / neededH;
+  // Invisible centered bounding box for course cards (excluding semester label badges)
+  const layoutMetrics = useMemo(() => {
+    const flowW = canvasSize.width / fixedZoom;
+    const sideReserve = HEADER_WIDTH + HEADER_GAP + 20;
+    const boxWidth = Math.max(520, Math.min(1260, flowW - sideReserve * 2));
+    const boxLeft = (flowW - boxWidth) / 2;
+    const headerX = Math.max(10, boxLeft - HEADER_WIDTH - HEADER_GAP);
+    return { flowW, boxWidth, boxLeft, headerX };
+  }, [canvasSize.width, fixedZoom]);
 
-      const zoom = Math.min(zoomX, zoomY, 1.05);
-      const centeredX = Math.max(12, (width - neededW * zoom) / 2);
-
-      // Lock horizontal translateExtent exactly to the centered viewport
-      const minFlowX = -centeredX / zoom;
-      const maxFlowX = (width - centeredX) / zoom;
-      setXPanBounds([minFlowX, maxFlowX]);
-
-      setFixedZoom(zoom);
-      setViewport({ x: centeredX, y: 14, zoom }, { duration: 0 });
-    },
-    [setViewport]
-  );
+  // Keep viewport anchored at (0, 14) with fixedZoom whenever graph or canvas size changes
+  useEffect(() => {
+    if (!graph) return;
+    const timer = setTimeout(() => {
+      setViewport({ x: 0, y: 14, zoom: fixedZoom }, { duration: 0 });
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [graph, fixedZoom, setViewport]);
 
   // 1. Unique faculties
   const faculties = useMemo(() => {
@@ -251,12 +259,7 @@ function DiagramCanvas({
     }
   }, [selectedProgramId, loadProgramGraph]);
 
-  // Reframe whenever graph loads
-  useEffect(() => {
-    if (!graph) return;
-    const timer = setTimeout(() => frameVerticalView(graph), 60);
-    return () => clearTimeout(timer);
-  }, [graph, frameVerticalView]);
+  // Synced viewport effect is handled above via fixedZoom + ResizeObserver
 
   const handleSyncCurrentProgram = async () => {
     setSyncing(true);
@@ -318,9 +321,12 @@ function DiagramCanvas({
     return findChain(selectedNodeId, graph.edges);
   }, [graph, selectedNodeId, selectedNode]);
 
-  // Compute vertical (top -> bottom) positions
+  // Compute centered positions inside the invisible bounding box; shrink cards only when a row has many courses
   const positionedMap = useMemo(() => {
-    const map = new Map<string, { x: number; y: number }>();
+    const map = new Map<
+      string,
+      { x: number; y: number; cardWidth: number }
+    >();
     if (!graph) return map;
 
     const bySem = new Map<number, DiagramNode[]>();
@@ -330,18 +336,33 @@ function DiagramCanvas({
       bySem.set(n.data.semester, list);
     }
 
+    const { boxLeft, boxWidth } = layoutMetrics;
+
     graph.semesters.forEach((sem, semIdx) => {
       const list = bySem.get(sem) ?? [];
+      const count = list.length;
+      if (count === 0) return;
+
+      const gap = count >= 10 ? 6 : 10;
+      const rawCardW = Math.floor((boxWidth - (count - 1) * gap) / count);
+      const cardWidth = Math.min(
+        MAX_CARD_WIDTH,
+        Math.max(MIN_CARD_WIDTH, rawCardW)
+      );
+      const rowTotalW = count * cardWidth + (count - 1) * gap;
+      const startX = boxLeft + (boxWidth - rowTotalW) / 2;
+
       list.forEach((n, itemIdx) => {
         map.set(n.id, {
-          x: LEFT_OFFSET + itemIdx * (CARD_WIDTH + COL_GAP),
+          x: startX + itemIdx * (cardWidth + gap),
           y: semIdx * ROW_HEIGHT,
+          cardWidth,
         });
       });
     });
 
     return map;
-  }, [graph]);
+  }, [graph, layoutMetrics]);
 
   const { rfNodes, rfEdges } = useMemo(() => {
     if (!graph) return { rfNodes: [] as Node[], rfEdges: [] as Edge[] };
@@ -362,7 +383,7 @@ function DiagramCanvas({
     const headerNodes: Node[] = graph.semesters.map((sem, idx) => ({
       id: `__sem_${sem}`,
       type: "semesterHeader",
-      position: { x: 0, y: idx * ROW_HEIGHT + 28 },
+      position: { x: layoutMetrics.headerX, y: idx * ROW_HEIGHT + 28 },
       draggable: false,
       selectable: false,
       focusable: false,
@@ -397,12 +418,17 @@ function DiagramCanvas({
           }
         }
 
+        const posInfo = positionedMap.get(n.id);
         return {
           id: n.id,
           type: n.type,
-          position: positionedMap.get(n.id) ?? n.position,
+          position: posInfo ? { x: posInfo.x, y: posInfo.y } : n.position,
           draggable: false,
-          data: { ...n.data, highlightState },
+          data: {
+            ...n.data,
+            highlightState,
+            cardWidth: posInfo?.cardWidth ?? MAX_CARD_WIDTH,
+          },
         };
       });
 
@@ -470,11 +496,12 @@ function DiagramCanvas({
       rfNodes: [...headerNodes, ...courseAndElectiveNodes],
       rfEdges: styledEdges,
     };
-  }, [graph, selectedNodeId, chain, focusMode, positionedMap]);
+  }, [graph, selectedNodeId, chain, focusMode, positionedMap, layoutMetrics.headerX]);
 
-  // Bound panning: locked horizontally (centered) and bounded vertically to semesters
+  // Bound panning: strictly locked horizontally (centered) and bounded vertically to semesters
   const translateExtent = useMemo<[[number, number], [number, number]]>(() => {
-    const [minFlowX, maxFlowX] = xPanBounds;
+    const minFlowX = 0;
+    const maxFlowX = layoutMetrics.flowW;
     if (rfNodes.length === 0) {
       return [
         [minFlowX, -16],
@@ -490,7 +517,7 @@ function DiagramCanvas({
       [minFlowX, -16],
       [maxFlowX, maxY + 32],
     ];
-  }, [rfNodes, xPanBounds]);
+  }, [rfNodes, layoutMetrics.flowW]);
 
   const searchMatches = useMemo(() => {
     if (!graph || !searchQuery.trim()) return [];
@@ -515,7 +542,7 @@ function DiagramCanvas({
     setSearchOpen(false);
     setSearchQuery("");
     if (pos) {
-      setCenter(pos.x + 88, pos.y + 52, {
+      setCenter(layoutMetrics.flowW / 2, pos.y + 52, {
         zoom: fixedZoom,
         duration: 300,
       });

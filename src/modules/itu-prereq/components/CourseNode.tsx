@@ -7,6 +7,7 @@ import type { DiagramCourseNodeData } from "../types";
 
 export interface CourseNodeRuntimeData extends DiagramCourseNodeData {
   highlightState?: "selected" | "ancestor" | "descendant" | "dimmed" | "normal";
+  cardWidth?: number;
 }
 
 function branchBadgeColor(branch: string): string {
@@ -30,11 +31,15 @@ function branchBadgeColor(branch: string): string {
 function CourseNodeComponent({ data }: NodeProps) {
   const d = data as unknown as CourseNodeRuntimeData;
   const state = d.highlightState ?? "normal";
+  const width = d.cardWidth ?? 176;
+  const isCompact = width < 130;
 
   return (
     <div
+      style={{ width }}
       className={cn(
-        "group relative h-[104px] w-[176px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3 py-2.5 text-left shadow-xs transition-all duration-150",
+        "group relative h-[104px] cursor-pointer rounded-xl border bg-[var(--surface)] text-left shadow-xs transition-all duration-150",
+        isCompact ? "px-2 py-2" : "px-3 py-2.5",
         state === "normal" &&
           "border-[var(--border)] hover:border-blue-500/60 hover:shadow-md",
         state === "selected" &&
@@ -52,24 +57,28 @@ function CourseNodeComponent({ data }: NodeProps) {
         className="!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500"
       />
 
-      <div className="mb-1.5 flex items-center justify-between gap-1.5">
+      <div className="mb-1.5 flex items-center justify-between gap-1">
         <span
           className={cn(
-            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-wide",
+            "inline-flex items-center truncate rounded-md border font-bold tracking-wide",
+            isCompact ? "px-1 py-0.5 text-[10px]" : "px-1.5 py-0.5 text-[11px]",
             branchBadgeColor(d.branchCode)
           )}
         >
           {d.code}
         </span>
-        {d.credits !== null && (
-          <span className="text-[11px] font-medium text-[var(--text-muted)]">
+        {!isCompact && d.credits !== null && (
+          <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)]">
             {d.credits} Kr
           </span>
         )}
       </div>
 
       <div
-        className="line-clamp-2 min-h-[36px] text-xs font-medium leading-snug text-[var(--text)]"
+        className={cn(
+          "font-medium leading-snug text-[var(--text)]",
+          isCompact ? "line-clamp-3 text-[11px]" : "line-clamp-2 min-h-[36px] text-xs"
+        )}
         title={d.title}
       >
         {d.title}
