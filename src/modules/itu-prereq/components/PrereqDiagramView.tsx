@@ -12,7 +12,8 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Loader2, RotateCcw } from "lucide-react";
+import { evaluatePrerequisites } from "../parser/prereqParser";
 import type {
   DiagramNode,
   ProgramGraphPayload,
@@ -148,6 +149,15 @@ function DiagramCanvas({
       }
       return next;
     });
+  }, []);
+
+  const resetCompleted = useCallback(() => {
+    setCompletedIds(new Set());
+    try {
+      localStorage.removeItem("allinone:completed-courses");
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   const [canvasSize, setCanvasSize] = useState({ width: 1280, height: 720 });
@@ -409,6 +419,19 @@ function DiagramCanvas({
         }
 
         const posInfo = positionedMap.get(n.id);
+        let isEligible = true;
+        let hasPrereqs = false;
+        if (n.data.kind === "course") {
+          hasPrereqs = Boolean(n.data.prereqAst);
+          if (hasPrereqs) {
+            isEligible = evaluatePrerequisites(
+              n.data.prereqAst,
+              completedIds,
+              graph.equivalencies
+            ).eligible;
+          }
+        }
+
         return {
           id: n.id,
           type: n.type,
@@ -420,6 +443,8 @@ function DiagramCanvas({
             cardWidth: posInfo?.cardWidth ?? MAX_CARD_WIDTH,
             nodeId: n.id,
             isCompleted: completedIds.has(n.id),
+            isEligible,
+            hasPrereqs,
             onToggleComplete: toggleCompleted,
           },
         };
@@ -619,20 +644,29 @@ function DiagramCanvas({
               Alt Zincir (Açtığı Dersler)
             </span>
           </div>
-          <div className="hidden items-center gap-3 sm:flex">
-            {completedSummary.count > 0 && (
+          <div className="flex items-center gap-3">
+            {completedIds.size > 0 && (
               <>
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                   Tamamlanan: {completedSummary.count} ders ({completedSummary.credits} Kr)
                 </span>
-                <span>·</span>
+                <button
+                  type="button"
+                  onClick={resetCompleted}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-red-500/50 hover:text-red-500"
+                  title="Tüm tikleri kaldır ve varsayılana sıfırla"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Tikleri Sıfırla</span>
+                </button>
+                <span className="hidden sm:inline">·</span>
               </>
             )}
-            <span>{graph.stats.totalCompulsory} zorunlu</span>
-            <span>·</span>
-            <span>{graph.stats.totalElectiveSlots} seçmeli havuz</span>
-            <span>·</span>
-            <span>{graph.stats.totalEdges} bağlantı</span>
+            <span className="hidden sm:inline">{graph.stats.totalCompulsory} zorunlu</span>
+            <span className="hidden sm:inline">·</span>
+            <span className="hidden sm:inline">{graph.stats.totalElectiveSlots} seçmeli havuz</span>
+            <span className="hidden sm:inline">·</span>
+            <span className="hidden sm:inline">{graph.stats.totalEdges} bağlantı</span>
           </div>
         </div>
       )}

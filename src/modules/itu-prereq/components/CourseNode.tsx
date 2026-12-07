@@ -2,7 +2,7 @@
 
 import React, { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check } from "lucide-react";
+import { Check, Lock, LockOpen } from "lucide-react";
 import { cn } from "@/core/lib/utils";
 import type { DiagramCourseNodeData } from "../types";
 
@@ -10,6 +10,8 @@ export interface CourseNodeRuntimeData extends DiagramCourseNodeData {
   highlightState?: "selected" | "ancestor" | "descendant" | "dimmed" | "normal";
   cardWidth?: number;
   isCompleted?: boolean;
+  isEligible?: boolean;
+  hasPrereqs?: boolean;
   onToggleComplete?: (id: string) => void;
 }
 
@@ -125,6 +127,8 @@ function CourseNodeComponent({ data }: NodeProps) {
   const isCompact = width < 130;
   const palette = getBranchPalette(d.branchCode);
   const completed = Boolean(d.isCompleted);
+  const eligible = d.isEligible ?? true;
+  const showLockStatus = !completed && Boolean(d.hasPrereqs);
 
   return (
     <div
@@ -174,7 +178,23 @@ function CourseNodeComponent({ data }: NodeProps) {
           {d.code}
         </span>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
+          {showLockStatus &&
+            (eligible ? (
+              <span
+                title="Ön şartları tamamlandı — Alınabilir"
+                className="text-emerald-500"
+              >
+                <LockOpen className="h-3 w-3" />
+              </span>
+            ) : (
+              <span
+                title="Ön şartı henüz tamamlanmadı (Kilitli)"
+                className="text-amber-500/85"
+              >
+                <Lock className="h-3 w-3" />
+              </span>
+            ))}
           {!isCompact && d.credits !== null && (
             <span className="text-[11px] font-medium text-[var(--text-muted)]">
               {d.credits} Kr
