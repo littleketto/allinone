@@ -8,6 +8,7 @@ import {
   timestamp,
   jsonb,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 export type PrereqAstNode =
@@ -99,7 +100,20 @@ export const electiveGroupCourses = pgTable(
   ]
 );
 
+export const courseEquivalencies = pgTable(
+  "course_equivalencies",
+  {
+    courseCode: text("course_code").notNull(), // Base code e.g. "CEN 212"
+    equivalentCode: text("equivalent_code").notNull(), // Base code e.g. "BLG 212"
+  },
+  (table) => [
+    primaryKey({ columns: [table.courseCode, table.equivalentCode] }),
+    index("course_eq_course_idx").on(table.courseCode),
+  ]
+);
+
 export type ProgramRow = typeof programs.$inferSelect;
 export type CourseRow = typeof courses.$inferSelect;
 export type ProgramCourseRow = typeof programCourses.$inferSelect;
 export type ElectiveGroupCourseRow = typeof electiveGroupCourses.$inferSelect;
+export type CourseEquivalencyRow = typeof courseEquivalencies.$inferSelect;

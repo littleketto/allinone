@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq, inArray } from "drizzle-orm";
 import {
+  courseEquivalencies,
   courses,
   db,
   electiveGroupCourses,
@@ -65,6 +66,17 @@ export async function GET(
 
     const courseMap = new Map(courseRows.map((c) => [c.code, c]));
     const payload = buildProgramGraph(program, pcRows, courseMap, elRows);
+
+    // Attach course equivalencies map for prerequisite eligibility checks
+    const eqRows = await db.select().from(courseEquivalencies);
+    const equivalencies: Record<string, string[]> = {};
+    for (const row of eqRows) {
+      if (!equivalencies[row.courseCode]) {
+        equivalencies[row.courseCode] = [];
+      }
+      equivalencies[row.courseCode].push(row.equivalentCode);
+    }
+    payload.equivalencies = equivalencies;
 
     return NextResponse.json(payload);
   } catch (err) {

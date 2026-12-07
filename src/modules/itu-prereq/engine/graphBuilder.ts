@@ -176,6 +176,7 @@ export function buildProgramGraph(
     nodes,
     edges,
     semesters,
+    equivalencies: {},
     stats: {
       totalCompulsory,
       totalElectiveSlots,

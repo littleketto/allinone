@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  courseEquivalencies,
   courses,
   db,
   electiveGroupCourses,
@@ -16,6 +17,7 @@ import {
   scrapeBranchPrerequisites,
   scrapeElectiveGroup,
   scrapePlanDetail,
+  scrapePlanEquivalencies,
   type ProgramSeedConfig,
 } from "./obsScraper";
 import { extractBranchCode } from "../parser/prereqParser";
@@ -170,6 +172,62 @@ export async function syncAllPrerequisitesFromObs(
   await upsertCoursesBatch(values, new Date());
 
   return { branchesCount: entries.length, coursesCount: values.length };
+}
+
+/**
+ * Scrapes course equivalencies across all synced curriculum plans and stores them in PostgreSQL.
+ */
+export async function syncAllEquivalenciesFromObs(
+  planIds?: string[],
+  onProgress?: (msg: string) => void
+): Promise<{ pairsCount: number }> {
+  let targetPlanIds = planIds;
+  if (!targetPlanIds) {
+    const progRows = await db.select({ sourceUrl: programs.sourceUrl }).from(programs);
+    const ids = new Set<string>();
+    for (const p of progRows) {
+      const m = p.sourceUrl.match(/DersPlanDetay\/(\d+)/);
+      if (m) ids.add(m[1]);
+    }
+    targetPlanIds = Array.from(ids);
+  }
+
+  onProgress?.(
+    `${targetPlanIds.length} müfredat planı için ders denklikleri çekiliyor...`
+  );
+
+  let done = 0;
+  const allPairsLists = await mapWithConcurrency(
+    targetPlanIds,
+    6,
+    async (planId) => {
+      const pairs = await scrapePlanEquivalencies(planId);
+      done++;
+      if (done % 50 === 0 || done === targetPlanIds!.length) {
+        onProgress?.(`Denklik taraması: ${done}/${targetPlanIds!.length}`);
+      }
+      return pairs;
+    }
+  );
+
+  const uniqueMap = new Map<string, { courseCode: string; equivalentCode: string }>();
+  for (const list of allPairsLists) {
+    for (const p of list) {
+      uniqueMap.set(`${p.courseCode}=>${p.equivalentCode}`, p);
+    }
+  }
+
+  const values = Array.from(uniqueMap.values());
+  const BATCH = 500;
+  for (let i = 0; i < values.length; i += BATCH) {
+    await db
+      .insert(courseEquivalencies)
+      .values(values.slice(i, i + BATCH))
+      .onConflictDoNothing();
+  }
+
+  onProgress?.(`${values.length} ders denkliği veritabanına kaydedildi.`);
+  return { pairsCount: values.length };
 }
 
 /**
@@ -558,6 +616,10 @@ export async function syncAllItuProgramsFromObs(
       }
     }
   });
+
+  // 6. Sync course equivalencies across all discovered plans
+  const planIds = Array.from(new Set(planTasks.map((t) => t.plan.planId)));
+  await syncAllEquivalenciesFromObs(planIds, onProgress);
 
   return {
     totalFaculties: faculties.length,

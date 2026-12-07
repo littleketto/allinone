@@ -28,6 +28,7 @@ interface DetailPanelProps {
   allNodes: DiagramNode[];
   edges: DiagramEdge[];
   completedIds: Set<string>;
+  equivalencies?: Record<string, string[]>;
   focusMode: boolean;
   onToggleFocusMode: () => void;
   onSelectCourseById: (id: string) => void;
@@ -40,6 +41,7 @@ export function DetailPanel({
   allNodes,
   edges,
   completedIds,
+  equivalencies,
   focusMode,
   onToggleFocusMode,
   onSelectCourseById,
@@ -109,7 +111,11 @@ export function DetailPanel({
         : lazyElectives ?? [];
 
     const evaluatedCourses = activeCourses.map((c) => {
-      const evaluation = evaluatePrerequisites(c.prereqAst, completedIds);
+      const evaluation = evaluatePrerequisites(
+        c.prereqAst,
+        completedIds,
+        equivalencies
+      );
       return {
         ...c,
         eligible: evaluation.eligible,

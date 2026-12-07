@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import {
+  baseCourseCode,
   extractBranchCode,
   normalizeCourseCode,
   parsePrerequisiteText,
@@ -446,6 +447,84 @@ export async function scrapeBranchPrerequisites(
   });
 
   return entries;
+}
+
+export interface EquivalencyPair {
+  courseCode: string;
+  equivalentCode: string;
+}
+
+function extractLeadingCourseCode(text: string): string | null {
+  const cleaned = text.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  const match = cleaned.match(/^([A-ZÇĞİÖŞÜ]{2,6}\s+\d{3}[A-Z0-9]*)/i);
+  return match ? baseCourseCode(match[1]) : null;
+}
+
+/**
+ * Scrapes all course equivalencies (e.g. CEN 212 <-> BLG 212) for a given OBS PlanId.
+ */
+export async function scrapePlanEquivalencies(
+  planId: string
+): Promise<EquivalencyPair[]> {
+  const branchesRes = await fetch(
+    `${OBS_BASE}/public/GenelTanimlamalar/GetDersBransKodlariByPlanId?planId=${encodeURIComponent(
+      planId
+    )}`,
+    {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AllInOne/1.0",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      cache: "no-store",
+    }
+  );
+  if (!branchesRes.ok) return [];
+
+  const branches = (await branchesRes.json()) as {
+    objectId?: number;
+    dersBransKodu?: string;
+  }[];
+  if (!Array.isArray(branches) || branches.length === 0) return [];
+
+  const pairs: EquivalencyPair[] = [];
+
+  for (const b of branches) {
+    if (!b.objectId) continue;
+    try {
+      const html = await fetchObsHtml(
+        `${OBS_BASE}/public/GenelTanimlamalar/DersDenklikAra?PlanId=${encodeURIComponent(
+          planId
+        )}&DersBransKoduId=${encodeURIComponent(String(b.objectId))}`
+      );
+      const $ = cheerio.load(html);
+
+      $("table tbody tr").each((_, trEl) => {
+        const tds = $(trEl).find("td");
+        if (tds.length < 2) return;
+
+        const planCourse = extractLeadingCourseCode($(tds[0]).text());
+        if (!planCourse) return;
+
+        const equivHtml = $(tds[1]).html() || "";
+        const equivLines = equivHtml
+          .split(/<br\s*\/?>/i)
+          .map((line) => cheerio.load(line).text())
+          .map((line) => extractLeadingCourseCode(line))
+          .filter((c): c is string => Boolean(c));
+
+        for (const eqCode of equivLines) {
+          if (eqCode !== planCourse) {
+            pairs.push({ courseCode: planCourse, equivalentCode: eqCode });
+            pairs.push({ courseCode: eqCode, equivalentCode: planCourse });
+          }
+        }
+      });
+    } catch {
+      // Ignore individual branch errors
+    }
+  }
+
+  return pairs;
 }
 
 /**

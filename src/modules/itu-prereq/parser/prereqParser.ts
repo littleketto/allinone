@@ -284,17 +284,35 @@ export interface PrereqEvaluation {
 
 /**
  * Evaluates whether a course's prerequisite AST is satisfied by the user's completed courses.
- * Matches both exact codes and TR/EN equivalents (e.g. "MAT 103E" satisfies "MAT 103").
+ * Matches exact codes, TR/EN equivalents (e.g. "MAT 103E" -> "MAT 103"),
+ * and transitive course equivalencies (e.g. "CEN 212E" <-> "BLG 212E").
  */
 export function evaluatePrerequisites(
   ast: PrereqAstNode | null | undefined,
-  completedCourseCodes: Set<string>
+  completedCourseCodes: Set<string>,
+  equivalencies?: Record<string, string[]>
 ): PrereqEvaluation {
   if (!ast) return { eligible: true, extraNotes: [] };
 
   const completedBase = new Set<string>();
   for (const c of completedCourseCodes) {
     completedBase.add(baseCourseCode(c));
+  }
+
+  // Expand completedBase with transitive equivalent codes (up to 2 hops via BFS)
+  if (equivalencies) {
+    const queue = Array.from(completedBase);
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      const eqs = equivalencies[curr];
+      if (!eqs) continue;
+      for (const eq of eqs) {
+        if (!completedBase.has(eq)) {
+          completedBase.add(eq);
+          queue.push(eq);
+        }
+      }
+    }
   }
 
   const extraNotes: string[] = [];

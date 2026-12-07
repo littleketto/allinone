@@ -77,5 +77,12 @@ describe("ITU Prerequisite Parser", () => {
       evaluatePrerequisites(ast, new Set(["MAT 103E", "CEN 102E"])).eligible
     ).toBe(true);
     expect(evaluatePrerequisites(null, new Set()).eligible).toBe(true);
+
+    // Transitive equivalency: CEN 212E satisfies BLG 212E prerequisite
+    const blgAst = parsePrerequisiteText("BLG 212E MIN. DD");
+    const eqMap = { "CEN 212": ["BLG 212"], "BLG 212": ["CEN 212"] };
+    expect(
+      evaluatePrerequisites(blgAst, new Set(["CEN 212E"]), eqMap).eligible
+    ).toBe(true);
   });
 });

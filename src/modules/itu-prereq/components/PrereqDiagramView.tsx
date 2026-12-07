@@ -698,6 +698,7 @@ function DiagramCanvas({
           allNodes={graph?.nodes ?? []}
           edges={graph?.edges ?? []}
           completedIds={completedIds}
+          equivalencies={graph?.equivalencies}
           focusMode={focusMode}
           onToggleFocusMode={() => setFocusMode((v) => !v)}
           onSelectCourseById={handleJumpToNode}

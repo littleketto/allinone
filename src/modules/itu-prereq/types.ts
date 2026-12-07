@@ -75,6 +75,7 @@ export interface ProgramGraphPayload {
   nodes: DiagramNode[];
   edges: DiagramEdge[];
   semesters: number[];
+  equivalencies: Record<string, string[]>;
   stats: {
     totalCompulsory: number;
     totalElectiveSlots: number;
