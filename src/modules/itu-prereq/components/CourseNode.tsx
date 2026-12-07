@@ -10,22 +10,109 @@ export interface CourseNodeRuntimeData extends DiagramCourseNodeData {
   cardWidth?: number;
 }
 
-function branchBadgeColor(branch: string): string {
-  switch (branch) {
-    case "CEN":
-    case "BLG":
-      return "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30";
-    case "MAT":
-      return "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30";
-    case "FIZ":
-      return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
-    case "ING":
-    case "TUR":
-    case "ATA":
-      return "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30";
-    default:
-      return "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30";
+interface BranchPalette {
+  badge: string;
+  accentBar: string;
+}
+
+const PALETTES: BranchPalette[] = [
+  {
+    badge: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35",
+    accentBar: "bg-blue-500",
+  },
+  {
+    badge: "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/35",
+    accentBar: "bg-violet-500",
+  },
+  {
+    badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35",
+    accentBar: "bg-emerald-500",
+  },
+  {
+    badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
+    accentBar: "bg-amber-500",
+  },
+  {
+    badge: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
+    accentBar: "bg-rose-500",
+  },
+  {
+    badge: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/35",
+    accentBar: "bg-cyan-500",
+  },
+  {
+    badge: "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/35",
+    accentBar: "bg-fuchsia-500",
+  },
+  {
+    badge: "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/35",
+    accentBar: "bg-teal-500",
+  },
+  {
+    badge: "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/35",
+    accentBar: "bg-orange-500",
+  },
+  {
+    badge: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/35",
+    accentBar: "bg-indigo-500",
+  },
+  {
+    badge: "bg-lime-500/15 text-lime-700 dark:text-lime-300 border-lime-500/35",
+    accentBar: "bg-lime-500",
+  },
+  {
+    badge: "bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35",
+    accentBar: "bg-pink-500",
+  },
+  {
+    badge: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35",
+    accentBar: "bg-sky-500",
+  },
+  {
+    badge: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35",
+    accentBar: "bg-purple-500",
+  },
+  {
+    badge: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/35",
+    accentBar: "bg-red-500",
+  },
+  {
+    badge: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border-yellow-500/35",
+    accentBar: "bg-yellow-500",
+  },
+];
+
+// Curated distinct colors for common ITU prefixes so core branches never collide
+const PINNED_BRANCH_INDEX: Record<string, number> = {
+  CEN: 0, // blue
+  BLG: 0, // blue
+  YZV: 9, // indigo
+  SIB: 5, // cyan
+  MAT: 1, // violet
+  FIZ: 2, // emerald
+  KIM: 7, // teal
+  BIO: 10, // lime
+  EEE: 3, // amber
+  EHB: 8, // orange
+  ELK: 15, // yellow
+  KON: 13, // purple
+  DAN: 12, // sky
+  ING: 4, // rose
+  TUR: 11, // pink
+  ATA: 14, // red
+  MAK: 6, // fuchsia
+};
+
+function getBranchPalette(branch: string): BranchPalette {
+  const key = branch.trim().toUpperCase();
+  if (key in PINNED_BRANCH_INDEX) {
+    return PALETTES[PINNED_BRANCH_INDEX[key]];
   }
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return PALETTES[hash % PALETTES.length];
 }
 
 function CourseNodeComponent({ data }: NodeProps) {
@@ -33,13 +120,14 @@ function CourseNodeComponent({ data }: NodeProps) {
   const state = d.highlightState ?? "normal";
   const width = d.cardWidth ?? 176;
   const isCompact = width < 130;
+  const palette = getBranchPalette(d.branchCode);
 
   return (
     <div
       style={{ width }}
       className={cn(
-        "group relative h-[104px] cursor-pointer rounded-xl border bg-[var(--surface)] text-left shadow-xs transition-all duration-150",
-        isCompact ? "px-2 py-2" : "px-3 py-2.5",
+        "group relative h-[104px] cursor-pointer overflow-hidden rounded-xl border bg-[var(--surface)] text-left shadow-xs transition-all duration-150",
+        isCompact ? "px-2 py-2 pl-2.5" : "px-3 py-2.5 pl-3.5",
         state === "normal" &&
           "border-[var(--border)] hover:border-blue-500/60 hover:shadow-md",
         state === "selected" &&
@@ -51,6 +139,14 @@ function CourseNodeComponent({ data }: NodeProps) {
         state === "dimmed" && "border-[var(--border)] opacity-25"
       )}
     >
+      {/* Left branch-color accent strip */}
+      <span
+        className={cn(
+          "pointer-events-none absolute inset-y-0 left-0 w-1",
+          palette.accentBar
+        )}
+      />
+
       <Handle
         type="target"
         position={Position.Top}
@@ -62,7 +158,7 @@ function CourseNodeComponent({ data }: NodeProps) {
           className={cn(
             "inline-flex items-center truncate rounded-md border font-bold tracking-wide",
             isCompact ? "px-1 py-0.5 text-[10px]" : "px-1.5 py-0.5 text-[11px]",
-            branchBadgeColor(d.branchCode)
+            palette.badge
           )}
         >
           {d.code}
