@@ -160,7 +160,10 @@ export function buildProgramGraph(
     program: {
       id: program.id,
       code: program.code,
+      facultyId: program.facultyId,
       facultyName: program.facultyName,
+      planType: program.planType,
+      programCode: program.programCode,
       programName: program.programName,
       planPeriod: program.planPeriod,
       language: program.language,

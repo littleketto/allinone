@@ -5,7 +5,10 @@ export type { PrereqAstNode };
 export interface ProgramSummary {
   id: number;
   code: string;
+  facultyId: string;
   facultyName: string;
+  planType: string;
+  programCode: string;
   programName: string;
   planPeriod: string;
   language: string;

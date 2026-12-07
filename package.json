@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "sync:pilot": "tsx scripts/sync-pilot.ts",
+    "sync:all": "tsx scripts/sync-all-itu.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.6.0",

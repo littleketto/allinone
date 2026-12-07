@@ -45,7 +45,9 @@ function ElectiveNodeComponent({ data }: NodeProps) {
       </div>
 
       <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-indigo-600 dark:text-indigo-400">
-        <span>{d.courseCount} ders listele</span>
+        <span>
+          {d.courseCount > 0 ? `${d.courseCount} ders listele` : "Dersleri listele"}
+        </span>
         <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
       </div>
     </div>

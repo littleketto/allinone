@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpLeft,
   Focus,
   Layers,
+  Loader2,
   Search,
   X,
 } from "lucide-react";
@@ -14,9 +15,11 @@ import type {
   DiagramEdge,
   DiagramElectiveNodeData,
   DiagramNode,
+  ElectiveCourseItem,
 } from "../types";
 
 interface DetailPanelProps {
+  programId: number | null;
   selectedNode: DiagramNode | null;
   allNodes: DiagramNode[];
   edges: DiagramEdge[];
@@ -27,6 +30,7 @@ interface DetailPanelProps {
 }
 
 export function DetailPanel({
+  programId,
   selectedNode,
   allNodes,
   edges,
@@ -36,6 +40,48 @@ export function DetailPanel({
   onClose,
 }: DetailPanelProps) {
   const [electiveSearch, setElectiveSearch] = useState("");
+  const [lazyElectives, setLazyElectives] = useState<ElectiveCourseItem[] | null>(
+    null
+  );
+  const [loadingElectives, setLoadingElectives] = useState(false);
+
+  const isElective = selectedNode?.data.kind === "elective";
+  const electiveData = isElective
+    ? (selectedNode.data as DiagramElectiveNodeData)
+    : null;
+
+  useEffect(() => {
+    setElectiveSearch("");
+    setLazyElectives(null);
+    setLoadingElectives(false);
+
+    if (!electiveData || !programId) return;
+    if (electiveData.courses.length > 0) return;
+
+    let cancelled = false;
+    setLoadingElectives(true);
+    fetch(
+      `/api/itu-prereq/electives?programId=${programId}&groupCode=${encodeURIComponent(
+        electiveData.groupCode
+      )}`
+    )
+      .then((res) => res.json())
+      .then((body) => {
+        if (!cancelled && Array.isArray(body.courses)) {
+          setLazyElectives(body.courses);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLazyElectives([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingElectives(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [programId, electiveData]);
 
   const nodeTitleMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -49,11 +95,13 @@ export function DetailPanel({
 
   if (!selectedNode) return null;
 
-  const isElective = selectedNode.data.kind === "elective";
+  if (isElective && electiveData) {
+    const activeCourses =
+      electiveData.courses.length > 0
+        ? electiveData.courses
+        : lazyElectives ?? [];
 
-  if (isElective) {
-    const data = selectedNode.data as DiagramElectiveNodeData;
-    const filtered = data.courses.filter((c) => {
+    const filtered = activeCourses.filter((c) => {
       const q = electiveSearch.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -68,13 +116,19 @@ export function DetailPanel({
           <div className="min-w-0">
             <div className="mb-1 inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
               <Layers className="h-3 w-3" />
-              {data.semester}. Yarıyıl Seçmeli Havuzu
+              {electiveData.semester}. Yarıyıl Seçmeli Havuzu
             </div>
-            <h3 className="text-sm font-bold leading-snug">{data.groupName}</h3>
+            <h3 className="text-sm font-bold leading-snug">
+              {electiveData.groupName}
+            </h3>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              {data.courseCount} ders listeleniyor
-              {data.credits !== null ? ` · ${data.credits} Kredi` : ""}
-              {data.ects !== null ? ` · ${data.ects} AKTS` : ""}
+              {loadingElectives
+                ? "İTÜ ÖBS'den yükleniyor..."
+                : `${activeCourses.length} ders listeleniyor`}
+              {electiveData.credits !== null
+                ? ` · ${electiveData.credits} Kredi`
+                : ""}
+              {electiveData.ects !== null ? ` · ${electiveData.ects} AKTS` : ""}
             </p>
           </div>
           <button
@@ -100,7 +154,12 @@ export function DetailPanel({
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto p-3">
-          {filtered.length === 0 ? (
+          {loadingElectives ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+              <span>Havuz dersleri İTÜ ÖBS&apos;den çekiliyor...</span>
+            </div>
+          ) : filtered.length === 0 ? (
             <div className="py-8 text-center text-xs text-[var(--text-muted)]">
               Eşleşen seçmeli ders bulunamadı.
             </div>
@@ -185,7 +244,6 @@ export function DetailPanel({
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        {/* Raw OBS prerequisite text */}
         <div>
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             İTÜ ÖBS Ön Şart Kuralı
@@ -199,7 +257,6 @@ export function DetailPanel({
           </div>
         </div>
 
-        {/* Direct Prerequisites */}
         <div>
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
             <ArrowUpLeft className="h-3.5 w-3.5" />
@@ -224,7 +281,9 @@ export function DetailPanel({
                     </div>
                   </div>
                   <span className="ml-2 shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                    {edge.relation === "OR" ? "VEYA" : `MIN ${edge.minGrade || "DD"}`}
+                    {edge.relation === "OR"
+                      ? "VEYA"
+                      : `MIN ${edge.minGrade || "DD"}`}
                   </span>
                 </button>
               ))}
@@ -232,7 +291,6 @@ export function DetailPanel({
           )}
         </div>
 
-        {/* Direct Unlocks */}
         <div>
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
             <ArrowDownRight className="h-3.5 w-3.5" />

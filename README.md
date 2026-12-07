@@ -5,13 +5,13 @@ Zaman içinde farklı kişisel araçların eklenebileceği modüler web platform
 ## Aktif Modüller
 
 ### 1. İTÜ Ön Şart Diyagramı (`/itu-prereq`)
-* İTÜ Öğrenci Bilgi Sistemi (`obs.itu.edu.tr`) üzerinden güncel müfredatları, seçmeli ders havuzlarını ve ön şart kurallarını canlı olarak çeker ve PostgreSQL veritabanına kaydeder.
-* **Pilot Bölüm:** İTÜ-KKTC Bilgisayar Mühendisliği (%100 İngilizce) — *2021–2026* ve *2026 sonrası* müfredat dönemleri arasında tek tıkla geçiş.
+* İTÜ Öğrenci Bilgi Sistemi (`obs.itu.edu.tr`) üzerinden **tüm fakültelerdeki tüm lisans/ön-lisans/UOLP programlarının tüm müfredat yıllarını** (455 müfredat planı), seçmeli ders havuzlarını ve 126 branşa ait 5.800+ ders ön şartını PostgreSQL veritabanına kaydeder.
 * **Özellikler:**
+  * Fakülte → Bölüm/Program → Müfredat Yılı 3 aşamalı seçici
   * 1–8. yarıyıl sütunlu etkileşimli React Flow diyagramı
   * `VE` (düz çizgi) / `VEYA` (kesikli çizgi) görsel ayrımı
   * Derse tıklandığında üst ön şart zinciri (turuncu) ve açtığı dersler (yeşil) vurgusu + Odak Modu
-  * Tıklanabilir **Seçmeli Havuz** kartları ve havuz içi arama/ön şart listeleme
+  * Tıklanabilir **Seçmeli Havuz** kartları (anlık önbellekleme + havuz içi arama/ön şart listeleme)
   * Masaüstü ve mobil uyumlu arayüz + Karanlık/Aydınlık tema
 
 ## Teknoloji Yığını
@@ -36,8 +36,8 @@ npm install
 # 4. Veritabanı şemasını uygula
 npm run db:push
 
-# 5. (Opsiyonel) İTÜ ÖBS verilerini terminalden çek
-npx tsx scripts/sync-pilot.ts
+# 5. Tüm İTÜ programlarını, müfredat yıllarını ve ön şartlarını çek (~30 sn)
+npm run sync:all
 
 # 6. Geliştirme sunucusunu başlat
 npm run dev

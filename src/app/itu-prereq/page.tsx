@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { asc, desc } from "drizzle-orm";
 import { db, programs } from "@/core/db";
 import { PrereqDiagramView } from "@/modules/itu-prereq/components/PrereqDiagramView";
 import type { ProgramSummary } from "@/modules/itu-prereq/types";
@@ -12,12 +12,19 @@ export default async function ItuPrereqPage() {
     const rows = await db
       .select()
       .from(programs)
-      .orderBy(desc(programs.code));
+      .orderBy(
+        asc(programs.facultyName),
+        asc(programs.programName),
+        desc(programs.code)
+      );
 
     initialPrograms = rows.map((p) => ({
       id: p.id,
       code: p.code,
+      facultyId: p.facultyId,
       facultyName: p.facultyName,
+      planType: p.planType,
+      programCode: p.programCode,
       programName: p.programName,
       planPeriod: p.planPeriod,
       language: p.language,

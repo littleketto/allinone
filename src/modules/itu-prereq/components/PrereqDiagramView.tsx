@@ -12,13 +12,7 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-import {
-  AlertCircle,
-  Loader2,
-  RefreshCw,
-  Search,
-  X,
-} from "lucide-react";
+import { AlertCircle, Loader2, RefreshCw, Search, X } from "lucide-react";
 import type {
   DiagramNode,
   ProgramGraphPayload,
@@ -68,11 +62,17 @@ function findChain(
 }
 
 function formatPlanLabel(period: string): string {
-  const cleaned = period
-    .replace(/^Detay\s*/i, "")
-    .replace(/Bilgisayar Mühendisliği.*?(\(KKTC\))/i, "")
-    .trim();
-  return cleaned || period;
+  const cleaned = period.replace(/^Detay\s*/i, "").trim();
+  const yearMatch = cleaned.match(/(\d{4}\s*-\s*\d{4}.*)$/);
+  return yearMatch ? yearMatch[1].trim() : cleaned;
+}
+
+function pickInitialProgram(list: ProgramSummary[]): ProgramSummary | null {
+  if (list.length === 0) return null;
+  const kktcCen = list.find(
+    (p) => p.programCode === "CEN_LS" || p.code.startsWith("CEN_LS_")
+  );
+  return kktcCen ?? list[0];
 }
 
 function DiagramCanvas({
@@ -83,9 +83,21 @@ function DiagramCanvas({
   const { setCenter, fitView } = useReactFlow();
 
   const [programs, setPrograms] = useState<ProgramSummary[]>(initialPrograms);
-  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(
-    initialPrograms[0]?.id ?? null
+  const initialPick = useMemo(
+    () => pickInitialProgram(initialPrograms),
+    [initialPrograms]
   );
+
+  const [selectedFaculty, setSelectedFaculty] = useState<string>(
+    initialPick?.facultyName ?? ""
+  );
+  const [selectedProgramKey, setSelectedProgramKey] = useState<string>(
+    initialPick ? `${initialPick.facultyName}::${initialPick.programName}` : ""
+  );
+  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(
+    initialPick?.id ?? null
+  );
+
   const [graph, setGraph] = useState<ProgramGraphPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -96,26 +108,89 @@ function DiagramCanvas({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const loadProgramGraph = useCallback(async (programId: number) => {
-    setLoading(true);
-    setError(null);
-    setSelectedNodeId(null);
-    setFocusMode(false);
-    try {
-      const res = await fetch(`/api/itu-prereq/programs/${programId}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || "Diyagram yüklenemedi.");
+  // 1. Unique faculties
+  const faculties = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of programs) set.add(p.facultyName);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "tr"));
+  }, [programs]);
+
+  // 2. Programs in selected faculty
+  const facultyPrograms = useMemo(() => {
+    const map = new Map<string, { key: string; name: string; sample: ProgramSummary }>();
+    for (const p of programs) {
+      if (p.facultyName !== selectedFaculty) continue;
+      const key = `${p.facultyName}::${p.programName}`;
+      if (!map.has(key)) {
+        map.set(key, { key, name: p.programName, sample: p });
       }
-      const data: ProgramGraphPayload = await res.json();
-      setGraph(data);
-      setTimeout(() => fitView({ padding: 0.14, duration: 300 }), 80);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Beklenmeyen hata.");
-    } finally {
-      setLoading(false);
     }
-  }, [fitView]);
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, "tr")
+    );
+  }, [programs, selectedFaculty]);
+
+  // 3. Curriculum periods/years for selected program
+  const programPeriods = useMemo(() => {
+    return programs
+      .filter(
+        (p) => `${p.facultyName}::${p.programName}` === selectedProgramKey
+      )
+      .sort((a, b) => b.planPeriod.localeCompare(a.planPeriod, "tr"));
+  }, [programs, selectedProgramKey]);
+
+  const activeProgram = useMemo(
+    () => programs.find((p) => p.id === selectedProgramId) ?? null,
+    [programs, selectedProgramId]
+  );
+
+  const handleFacultyChange = (nextFaculty: string) => {
+    setSelectedFaculty(nextFaculty);
+    const matching = programs.filter((p) => p.facultyName === nextFaculty);
+    if (matching.length > 0) {
+      const first = matching[0];
+      const nextKey = `${first.facultyName}::${first.programName}`;
+      setSelectedProgramKey(nextKey);
+      const periods = matching
+        .filter((p) => `${p.facultyName}::${p.programName}` === nextKey)
+        .sort((a, b) => b.planPeriod.localeCompare(a.planPeriod, "tr"));
+      setSelectedProgramId(periods[0]?.id ?? first.id);
+    }
+  };
+
+  const handleProgramChange = (nextKey: string) => {
+    setSelectedProgramKey(nextKey);
+    const periods = programs
+      .filter((p) => `${p.facultyName}::${p.programName}` === nextKey)
+      .sort((a, b) => b.planPeriod.localeCompare(a.planPeriod, "tr"));
+    if (periods.length > 0) {
+      setSelectedProgramId(periods[0].id);
+    }
+  };
+
+  const loadProgramGraph = useCallback(
+    async (programId: number) => {
+      setLoading(true);
+      setError(null);
+      setSelectedNodeId(null);
+      setFocusMode(false);
+      try {
+        const res = await fetch(`/api/itu-prereq/programs/${programId}`);
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || "Diyagram yüklenemedi.");
+        }
+        const data: ProgramGraphPayload = await res.json();
+        setGraph(data);
+        setTimeout(() => fitView({ padding: 0.14, duration: 300 }), 80);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Beklenmeyen hata.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fitView]
+  );
 
   useEffect(() => {
     if (selectedProgramId) {
@@ -123,11 +198,26 @@ function DiagramCanvas({
     }
   }, [selectedProgramId, loadProgramGraph]);
 
-  const handleSync = async () => {
+  const handleSyncCurrentProgram = async () => {
     setSyncing(true);
     setError(null);
     try {
-      const res = await fetch("/api/itu-prereq/sync", { method: "POST" });
+      const payload = activeProgram?.facultyId && activeProgram?.programCode
+        ? {
+            facultyId: activeProgram.facultyId,
+            facultyName: activeProgram.facultyName,
+            planType: activeProgram.planType,
+            programCode: activeProgram.programCode,
+            programName: activeProgram.programName,
+            language: activeProgram.language,
+          }
+        : undefined;
+
+      const res = await fetch("/api/itu-prereq/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "İTÜ ÖBS senkronizasyonu başarısız.");
@@ -138,15 +228,15 @@ function DiagramCanvas({
       const updatedPrograms: ProgramSummary[] = listData.programs ?? [];
       setPrograms(updatedPrograms);
 
-      const nextId =
-        selectedProgramId &&
-        updatedPrograms.some((p) => p.id === selectedProgramId)
-          ? selectedProgramId
-          : updatedPrograms[0]?.id ?? null;
-
-      setSelectedProgramId(nextId);
-      if (nextId) {
-        await loadProgramGraph(nextId);
+      if (selectedProgramId) {
+        await loadProgramGraph(selectedProgramId);
+      } else {
+        const pick = pickInitialProgram(updatedPrograms);
+        if (pick) {
+          setSelectedFaculty(pick.facultyName);
+          setSelectedProgramKey(`${pick.facultyName}::${pick.programName}`);
+          setSelectedProgramId(pick.id);
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Senkronizasyon hatası.");
@@ -177,7 +267,6 @@ function DiagramCanvas({
         ? new Set([selectedNodeId])
         : null;
 
-    // Semester column headers
     const semesterCounts = new Map<number, number>();
     for (const n of graph.nodes) {
       const sem = n.data.semester;
@@ -325,99 +414,130 @@ function DiagramCanvas({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div>
+      {/* Top Toolbar with 3-step Cascading Selector */}
+      <div className="flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
             <h1 className="text-sm font-bold tracking-tight sm:text-base">
               İTÜ Ön Şart Diyagramı
             </h1>
-            <p className="hidden text-[11px] text-[var(--text-muted)] sm:block">
-              Bilgisayar Mühendisliği (%100 İngilizce) — İTÜ-KKTC
+            <p className="truncate text-[11px] text-[var(--text-muted)]">
+              {activeProgram
+                ? `${activeProgram.facultyName} · ${activeProgram.programName}`
+                : `${programs.length} müfredat planı yüklü`}
             </p>
           </div>
 
-          {programs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Course Search */}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="Ders ara (kod veya ad)..."
+                className="w-44 rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-7 text-xs outline-none focus:border-blue-500 sm:w-56"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchOpen(false);
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+
+              {searchOpen && searchMatches.length > 0 && (
+                <div className="absolute right-0 top-full z-40 mt-1 w-72 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xl">
+                  {searchMatches.map((n) => (
+                    <button
+                      key={n.id}
+                      onClick={() => handleJumpToNode(n.id)}
+                      className="flex w-full items-center justify-between gap-2 border-b border-[var(--border)]/60 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-[var(--surface-muted)]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold">
+                          {n.data.kind === "course" ? n.data.code : "Seçmeli"}
+                        </div>
+                        <div className="truncate text-[11px] text-[var(--text-muted)]">
+                          {n.data.kind === "course"
+                            ? n.data.title
+                            : n.data.groupName}
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
+                        {n.data.semester}. Y.
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={handleSyncCurrentProgram}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
+              />
+              <span>{syncing ? "Güncelleniyor..." : "Bölümü Güncelle"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Cascading Faculty -> Program -> Curriculum Year Selectors */}
+        {programs.length > 0 && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <select
+              value={selectedFaculty}
+              onChange={(e) => handleFacultyChange(e.target.value)}
+              className="w-full truncate rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-blue-500"
+              aria-label="Fakülte seçin"
+            >
+              {faculties.map((fac) => (
+                <option key={fac} value={fac}>
+                  {fac}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={selectedProgramKey}
+              onChange={(e) => handleProgramChange(e.target.value)}
+              className="w-full truncate rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-blue-500"
+              aria-label="Bölüm / Program seçin"
+            >
+              {facultyPrograms.map((fp) => (
+                <option key={fp.key} value={fp.key}>
+                  {fp.name}
+                </option>
+              ))}
+            </select>
+
             <select
               value={selectedProgramId ?? ""}
               onChange={(e) => setSelectedProgramId(Number(e.target.value))}
-              className="max-w-[260px] truncate rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-blue-500 sm:max-w-[320px]"
+              className="w-full truncate rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-blue-500"
               aria-label="Müfredat dönemi seçin"
             >
-              {programs.map((p) => (
+              {programPeriods.map((p) => (
                 <option key={p.id} value={p.id}>
                   {formatPlanLabel(p.planPeriod)}
                 </option>
               ))}
             </select>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Course Search */}
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onFocus={() => setSearchOpen(true)}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setSearchOpen(true);
-              }}
-              placeholder="Ders ara (örn. CEN 202)..."
-              className="w-44 rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-7 text-xs outline-none focus:border-blue-500 sm:w-56"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => {
-                  setSearchQuery("");
-                  setSearchOpen(false);
-                }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text)]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-
-            {searchOpen && searchMatches.length > 0 && (
-              <div className="absolute right-0 top-full z-40 mt-1 w-72 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xl">
-                {searchMatches.map((n) => (
-                  <button
-                    key={n.id}
-                    onClick={() => handleJumpToNode(n.id)}
-                    className="flex w-full items-center justify-between gap-2 border-b border-[var(--border)]/60 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-[var(--surface-muted)]"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-bold">
-                        {n.data.kind === "course" ? n.data.code : "Seçmeli"}
-                      </div>
-                      <div className="truncate text-[11px] text-[var(--text-muted)]">
-                        {n.data.kind === "course"
-                          ? n.data.title
-                          : n.data.groupName}
-                      </div>
-                    </div>
-                    <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
-                      {n.data.semester}. Y.
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
-
-          <button
-            onClick={handleSync}
-            disabled={syncing}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
-            />
-            <span>{syncing ? "Çekiliyor..." : "İTÜ'den Güncelle"}</span>
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Legend + Stats Bar */}
@@ -466,12 +586,12 @@ function DiagramCanvas({
               Henüz senkronize edilmiş müfredat yok
             </p>
             <p className="mt-1 max-w-md text-xs text-[var(--text-muted)]">
-              Yukarıdaki &quot;İTÜ&apos;den Güncelle&quot; butonuna basarak
-              İTÜ-KKTC Bilgisayar Mühendisliği müfredatlarını ve ön şartlarını
-              canlı olarak çekebilirsin.
+              Yukarıdaki &quot;Bölümü Güncelle&quot; butonuna basarak veya
+              terminalden <code>npm run sync:all</code> çalıştırarak tüm İTÜ
+              programlarını çekebilirsin.
             </p>
             <button
-              onClick={handleSync}
+              onClick={handleSyncCurrentProgram}
               className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -519,6 +639,7 @@ function DiagramCanvas({
         )}
 
         <DetailPanel
+          programId={selectedProgramId}
           selectedNode={selectedNode}
           allNodes={graph?.nodes ?? []}
           edges={graph?.edges ?? []}

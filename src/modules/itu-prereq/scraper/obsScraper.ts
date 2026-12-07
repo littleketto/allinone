@@ -82,6 +82,85 @@ function parseNumber(val: string): number | null {
   return match ? Number(match[0]) : null;
 }
 
+export interface DiscoveredFaculty {
+  id: string;
+  name: string;
+}
+
+/**
+ * Discovers all faculties/institutes listed on obs.itu.edu.tr/public/DersPlan/.
+ */
+export async function discoverAllFaculties(): Promise<DiscoveredFaculty[]> {
+  const html = await fetchObsHtml(`${OBS_BASE}/public/DersPlan/`);
+  const $ = cheerio.load(html);
+  const faculties: DiscoveredFaculty[] = [];
+
+  $("#akademikBirimId option").each((_, el) => {
+    const id = $(el).attr("value")?.trim();
+    const name = $(el).text().replace(/\s+/g, " ").trim();
+    if (id && name) {
+      faculties.push({ id, name });
+    }
+  });
+
+  return faculties;
+}
+
+/**
+ * Discovers all programs for a given faculty across the specified plan types.
+ */
+export async function discoverFacultyPrograms(
+  faculty: DiscoveredFaculty,
+  planTypes: string[] = ["lisans", "on-lisans", "uolp"]
+): Promise<ProgramSeedConfig[]> {
+  const results: ProgramSeedConfig[] = [];
+  const seen = new Set<string>();
+
+  for (const planType of planTypes) {
+    try {
+      const url = `${OBS_BASE}/public/DersPlan/GetAkademikProgramByBirimIdAndPlanTipi?birimId=${encodeURIComponent(
+        faculty.id
+      )}&planTipiKodu=${encodeURIComponent(planType)}`;
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AllInOne/1.0",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        cache: "no-store",
+      });
+      if (!res.ok) continue;
+      const items = (await res.json()) as {
+        programKodu: string;
+        programAdi: string;
+      }[];
+      if (!Array.isArray(items)) continue;
+
+      for (const item of items) {
+        if (!item.programKodu || seen.has(`${planType}:${item.programKodu}`)) {
+          continue;
+        }
+        seen.add(`${planType}:${item.programKodu}`);
+        const name = (item.programAdi || item.programKodu)
+          .replace(/\s+/g, " ")
+          .trim();
+        const isEnglish = /\(İngilizce\)|%100\s*İngilizce/i.test(name);
+        results.push({
+          facultyId: faculty.id,
+          facultyName: faculty.name,
+          planType,
+          programCode: item.programKodu,
+          programName: name,
+          language: isEnglish ? "%100 İngilizce" : "%30 İngilizce / Türkçe",
+        });
+      }
+    } catch {
+      // Ignore individual plan type errors
+    }
+  }
+
+  return results;
+}
+
 /**
  * Fetches all available curriculum periods for a given faculty + planType + programCode.
  */

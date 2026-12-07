@@ -16,16 +16,26 @@ export type PrereqAstNode =
   | { type: "OR"; children: PrereqAstNode[] }
   | { type: "OTHER"; text: string };
 
-export const programs = pgTable("programs", {
-  id: serial("id").primaryKey(),
-  code: text("code").notNull().unique(), // e.g. "10667_20261"
-  facultyName: text("faculty_name").notNull(),
-  programName: text("program_name").notNull(),
-  planPeriod: text("plan_period").notNull(),
-  language: text("language").notNull().default("%100 İngilizce"),
-  sourceUrl: text("source_url").notNull(),
-  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
-});
+export const programs = pgTable(
+  "programs",
+  {
+    id: serial("id").primaryKey(),
+    code: text("code").notNull().unique(), // e.g. "CEN_LS_2729"
+    facultyId: text("faculty_id").notNull().default(""),
+    facultyName: text("faculty_name").notNull(),
+    planType: text("plan_type").notNull().default("lisans"),
+    programCode: text("program_code").notNull().default(""), // e.g. "CEN_LS"
+    programName: text("program_name").notNull(),
+    planPeriod: text("plan_period").notNull(),
+    language: text("language").notNull().default("%100 İngilizce"),
+    sourceUrl: text("source_url").notNull(),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("programs_faculty_idx").on(table.facultyName),
+    index("programs_program_code_idx").on(table.programCode),
+  ]
+);
 
 export const courses = pgTable(
   "courses",

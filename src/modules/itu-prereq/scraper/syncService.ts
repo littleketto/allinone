@@ -7,6 +7,8 @@ import {
   programs,
 } from "@/core/db";
 import {
+  discoverAllFaculties,
+  discoverFacultyPrograms,
   discoverProgramPlans,
   fetchBranchIdMap,
   mapWithConcurrency,
@@ -31,10 +33,122 @@ export interface SyncResult {
   syncedCoursesCount: number;
 }
 
+export interface BulkSyncResult {
+  totalFaculties: number;
+  totalPrograms: number;
+  totalCurriculumPlans: number;
+  totalBranchesSynced: number;
+  totalCoursesSynced: number;
+  failedPlans: string[];
+}
+
+async function upsertCoursesBatch(
+  courseValues: {
+    code: string;
+    title: string;
+    credits: number | null;
+    ects: number | null;
+    branchCode: string;
+    rawPrereqText: string;
+    prereqAst: typeof courses.$inferInsert.prereqAst;
+  }[],
+  now: Date
+) {
+  const BATCH_SIZE = 100;
+  for (let i = 0; i < courseValues.length; i += BATCH_SIZE) {
+    const batch = courseValues.slice(i, i + BATCH_SIZE);
+    await Promise.all(
+      batch.map((c) =>
+        db
+          .insert(courses)
+          .values({
+            code: c.code,
+            title: c.title,
+            credits: c.credits,
+            ects: c.ects,
+            branchCode: c.branchCode,
+            rawPrereqText: c.rawPrereqText,
+            prereqAst: c.prereqAst,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: courses.code,
+            set: {
+              title: c.title,
+              credits: c.credits,
+              ects: c.ects,
+              branchCode: c.branchCode,
+              rawPrereqText: c.rawPrereqText,
+              prereqAst: c.prereqAst,
+              updatedAt: now,
+            },
+          })
+      )
+    );
+  }
+}
+
 /**
- * Scrapes all curriculum periods for a given ITU program config (default: KKTC Computer Engineering),
- * fetches all elective group course lists and referenced branch prerequisites,
- * and upserts everything into PostgreSQL.
+ * Fetches ALL prerequisite branches from ITU OBS once and upserts every course & AST into PostgreSQL.
+ */
+export async function syncAllPrerequisitesFromObs(
+  onProgress?: (msg: string) => void
+): Promise<{ branchesCount: number; coursesCount: number }> {
+  const branchIdMap = await fetchBranchIdMap();
+  const entries = Array.from(branchIdMap.entries());
+  onProgress?.(`Toplam ${entries.length} branş için ön şartlar çekiliyor...`);
+
+  let completed = 0;
+  const allLists = await mapWithConcurrency(entries, 6, async ([code, id]) => {
+    try {
+      const res = await scrapeBranchPrerequisites(code, id);
+      completed++;
+      if (completed % 25 === 0 || completed === entries.length) {
+        onProgress?.(`Ön şart branşları: ${completed}/${entries.length}`);
+      }
+      return res;
+    } catch {
+      completed++;
+      return [];
+    }
+  });
+
+  const merged = new Map<
+    string,
+    {
+      code: string;
+      title: string;
+      credits: number | null;
+      ects: number | null;
+      branchCode: string;
+      rawPrereqText: string;
+      prereqAst: typeof courses.$inferInsert.prereqAst;
+    }
+  >();
+
+  for (const list of allLists) {
+    for (const entry of list) {
+      merged.set(entry.code, {
+        code: entry.code,
+        title: entry.title,
+        credits: null,
+        ects: null,
+        branchCode: entry.branchCode,
+        rawPrereqText: entry.rawPrereqText,
+        prereqAst: entry.prereqAst,
+      });
+    }
+  }
+
+  const values = Array.from(merged.values());
+  onProgress?.(`${values.length} ders ön şartı veritabanına yazılıyor...`);
+  await upsertCoursesBatch(values, new Date());
+
+  return { branchesCount: entries.length, coursesCount: values.length };
+}
+
+/**
+ * Scrapes all curriculum periods for a single ITU program config (including elective pools).
  */
 export async function syncProgramFromObs(
   config: ProgramSeedConfig = PILOT_KKTC_CEN
@@ -46,18 +160,17 @@ export async function syncProgramFromObs(
     );
   }
 
-  // 1. Scrape every discovered plan detail (e.g. 2021-2026 & 2026+)
   const planDetails = await mapWithConcurrency(
     discoveredPlans,
-    2,
+    3,
     async (plan) => {
       const detail = await scrapePlanDetail(plan.detailUrl);
       return { plan, detail };
     }
   );
 
-  // 2. Collect unique elective group URLs and scrape their course lists
-  const electiveUrlMap = new Map<string, string>(); // groupCode -> url
+  // Collect unique elective group URLs and scrape their course lists
+  const electiveUrlMap = new Map<string, string>();
   for (const { detail } of planDetails) {
     for (const item of detail.items) {
       if (item.isElective && item.electiveGroupCode && item.electiveGroupUrl) {
@@ -66,10 +179,9 @@ export async function syncProgramFromObs(
     }
   }
 
-  const electiveEntries = Array.from(electiveUrlMap.entries());
   const electiveResults = await mapWithConcurrency(
-    electiveEntries,
-    3,
+    Array.from(electiveUrlMap.entries()),
+    4,
     async ([groupCode, url]) => {
       try {
         const list = await scrapeElectiveGroup(url);
@@ -84,7 +196,7 @@ export async function syncProgramFromObs(
     electiveResults.map((r) => [r.groupCode, r.list])
   );
 
-  // 3. Collect all branch codes referenced in compulsory courses & elective pools
+  // Collect all branch codes referenced in compulsory courses & elective pools
   const branchCodes = new Set<string>();
   const discoveredCourses = new Map<
     string,
@@ -119,7 +231,6 @@ export async function syncProgramFromObs(
     }
   }
 
-  // 4. Fetch branch -> ID map and scrape prerequisites for all referenced branches
   const branchIdMap = await fetchBranchIdMap();
   const branchesToFetch = Array.from(branchCodes)
     .map((code) => ({ code, id: branchIdMap.get(code) }))
@@ -127,7 +238,7 @@ export async function syncProgramFromObs(
 
   const prereqLists = await mapWithConcurrency(
     branchesToFetch,
-    3,
+    4,
     async ({ code, id }) => {
       try {
         return await scrapeBranchPrerequisites(code, id);
@@ -137,7 +248,6 @@ export async function syncProgramFromObs(
     }
   );
 
-  // Build unified course upsert map
   const now = new Date();
   const courseUpsertMap = new Map<
     string,
@@ -148,11 +258,10 @@ export async function syncProgramFromObs(
       ects: number | null;
       branchCode: string;
       rawPrereqText: string;
-      prereqAst: ReturnType<typeof Object> | null;
+      prereqAst: typeof courses.$inferInsert.prereqAst;
     }
   >();
 
-  // First seed from curriculum & electives
   for (const [code, info] of discoveredCourses.entries()) {
     courseUpsertMap.set(code, {
       code,
@@ -165,7 +274,6 @@ export async function syncProgramFromObs(
     });
   }
 
-  // Merge scraped prerequisites
   for (const entries of prereqLists) {
     for (const entry of entries) {
       const existing = courseUpsertMap.get(entry.code);
@@ -181,50 +289,21 @@ export async function syncProgramFromObs(
     }
   }
 
-  // 5. Persist courses into PostgreSQL (batched upserts)
   const courseValues = Array.from(courseUpsertMap.values());
-  const BATCH_SIZE = 100;
-  for (let i = 0; i < courseValues.length; i += BATCH_SIZE) {
-    const batch = courseValues.slice(i, i + BATCH_SIZE);
-    await Promise.all(
-      batch.map((c) =>
-        db
-          .insert(courses)
-          .values({
-            code: c.code,
-            title: c.title,
-            credits: c.credits,
-            ects: c.ects,
-            branchCode: c.branchCode,
-            rawPrereqText: c.rawPrereqText,
-            prereqAst: c.prereqAst as typeof courses.$inferInsert.prereqAst,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: courses.code,
-            set: {
-              title: c.title,
-              credits: c.credits,
-              ects: c.ects,
-              branchCode: c.branchCode,
-              rawPrereqText: c.rawPrereqText,
-              prereqAst: c.prereqAst as typeof courses.$inferInsert.prereqAst,
-              updatedAt: now,
-            },
-          })
-      )
-    );
-  }
+  await upsertCoursesBatch(courseValues, now);
 
-  // 6. Persist each curriculum program, its program_courses, and elective_group_courses
   const syncedPrograms: SyncResult["syncedPrograms"] = [];
+  const BATCH_SIZE = 100;
 
   for (const { plan, detail } of planDetails) {
     const [programRow] = await db
       .insert(programs)
       .values({
         code: plan.code,
+        facultyId: config.facultyId,
         facultyName: config.facultyName,
+        planType: config.planType,
+        programCode: config.programCode,
         programName: config.programName,
         planPeriod: plan.planPeriod,
         language: config.language,
@@ -234,7 +313,10 @@ export async function syncProgramFromObs(
       .onConflictDoUpdate({
         target: programs.code,
         set: {
+          facultyId: config.facultyId,
           facultyName: config.facultyName,
+          planType: config.planType,
+          programCode: config.programCode,
           programName: config.programName,
           planPeriod: plan.planPeriod,
           language: config.language,
@@ -244,7 +326,6 @@ export async function syncProgramFromObs(
       })
       .returning();
 
-    // Replace program_courses for this program
     await db
       .delete(programCourses)
       .where(eq(programCourses.programId, programRow.id));
@@ -267,7 +348,6 @@ export async function syncProgramFromObs(
       );
     }
 
-    // Replace elective_group_courses for this program
     await db
       .delete(electiveGroupCourses)
       .where(eq(electiveGroupCourses.programId, programRow.id));
@@ -313,5 +393,153 @@ export async function syncProgramFromObs(
     syncedPrograms,
     syncedBranchesCount: branchesToFetch.length,
     syncedCoursesCount: courseValues.length,
+  };
+}
+
+/**
+ * Bulk-syncs ALL ITU faculties, ALL programs (lisans, on-lisans, uolp), ALL historical & current curriculum years,
+ * and ALL 126 prerequisite branches into PostgreSQL.
+ * Elective pool courses are lazy-cached on demand when clicked (or refreshed per-program), keeping bulk sync fast.
+ */
+export async function syncAllItuProgramsFromObs(
+  onProgress?: (msg: string) => void
+): Promise<BulkSyncResult> {
+  // 1. Sync all 126 prerequisite branches once
+  const prereqStats = await syncAllPrerequisitesFromObs(onProgress);
+
+  // 2. Discover all faculties
+  const faculties = await discoverAllFaculties();
+  onProgress?.(`${faculties.length} fakülte/birim bulundu. Programlar taranıyor...`);
+
+  // 3. Discover all programs across all faculties
+  const programLists = await mapWithConcurrency(faculties, 6, (fac) =>
+    discoverFacultyPrograms(fac, ["lisans", "on-lisans", "uolp"])
+  );
+  const allPrograms = programLists.flat();
+  onProgress?.(
+    `Toplam ${allPrograms.length} program bulundu. Tüm müfredat yılları keşfediliyor...`
+  );
+
+  // 4. Discover every curriculum year/plan for every program
+  const planTasks: {
+    config: ProgramSeedConfig;
+    plan: Awaited<ReturnType<typeof discoverProgramPlans>>[number];
+  }[] = [];
+
+  let discoveredCount = 0;
+  const planDiscoveryResults = await mapWithConcurrency(
+    allPrograms,
+    6,
+    async (config) => {
+      try {
+        const plans = await discoverProgramPlans(config);
+        discoveredCount++;
+        if (discoveredCount % 25 === 0 || discoveredCount === allPrograms.length) {
+          onProgress?.(
+            `Program müfredat keşfi: ${discoveredCount}/${allPrograms.length}`
+          );
+        }
+        return plans.map((plan) => ({ config, plan }));
+      } catch {
+        discoveredCount++;
+        return [];
+      }
+    }
+  );
+
+  for (const list of planDiscoveryResults) {
+    planTasks.push(...list);
+  }
+
+  onProgress?.(
+    `Toplam ${planTasks.length} müfredat planı (tüm yıllar) çekiliyor ve PostgreSQL'e yazılıyor...`
+  );
+
+  // 5. Scrape and persist every curriculum plan
+  const now = new Date();
+  let completedPlans = 0;
+  let savedPlans = 0;
+  const failedPlans: string[] = [];
+
+  await mapWithConcurrency(planTasks, 6, async ({ config, plan }) => {
+    try {
+      const detail = await scrapePlanDetail(plan.detailUrl);
+      if (detail.items.length === 0) {
+        completedPlans++;
+        return;
+      }
+
+      const [programRow] = await db
+        .insert(programs)
+        .values({
+          code: plan.code,
+          facultyId: config.facultyId,
+          facultyName: config.facultyName,
+          planType: config.planType,
+          programCode: config.programCode,
+          programName: config.programName,
+          planPeriod: plan.planPeriod,
+          language: config.language,
+          sourceUrl: plan.detailUrl,
+          lastSyncedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: programs.code,
+          set: {
+            facultyId: config.facultyId,
+            facultyName: config.facultyName,
+            planType: config.planType,
+            programCode: config.programCode,
+            programName: config.programName,
+            planPeriod: plan.planPeriod,
+            language: config.language,
+            sourceUrl: plan.detailUrl,
+            lastSyncedAt: now,
+          },
+        })
+        .returning();
+
+      await db
+        .delete(programCourses)
+        .where(eq(programCourses.programId, programRow.id));
+
+      await db.insert(programCourses).values(
+        detail.items.map((item) => ({
+          programId: programRow.id,
+          courseCode: item.courseCode,
+          courseTitle: item.courseTitle,
+          semester: item.semester,
+          sortOrder: item.sortOrder,
+          isElective: item.isElective,
+          electiveGroupCode: item.electiveGroupCode,
+          electiveGroupName: item.electiveGroupName,
+          electiveGroupUrl: item.electiveGroupUrl,
+          credits: item.credits,
+          ects: item.ects,
+        }))
+      );
+
+      savedPlans++;
+    } catch (err) {
+      failedPlans.push(
+        `${plan.code}: ${err instanceof Error ? err.message : "unknown"}`
+      );
+    } finally {
+      completedPlans++;
+      if (completedPlans % 25 === 0 || completedPlans === planTasks.length) {
+        onProgress?.(
+          `Müfredat planları: ${completedPlans}/${planTasks.length} (kaydedilen: ${savedPlans})`
+        );
+      }
+    }
+  });
+
+  return {
+    totalFaculties: faculties.length,
+    totalPrograms: allPrograms.length,
+    totalCurriculumPlans: savedPlans,
+    totalBranchesSynced: prereqStats.branchesCount,
+    totalCoursesSynced: prereqStats.coursesCount,
+    failedPlans,
   };
 }
