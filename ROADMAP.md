@@ -11,6 +11,10 @@ Bu dosya, ileride projeye eklenmesi planlanan özellik ve modül fikirlerini tak
   - `VE` ve `VEYA` kurallarını dikkate alarak teorik **minimum kalan dönem sayısını** ve her döneme denk gelen kritik ders zincirini gösterme.
   - (Opsiyonel) Dönemlik maksimum kredi/ders sınırı veya Güz/Bahar açılma kısıtlarını da hesaba katabilme.
 
+- [ ] **ÇAP (Çift Anadal) Modu — 2 Programı Aynı Anda Gösterme:**
+  - Kullanıcının ana dal + ÇAP yaptığı ikinci programı yan yana veya birleşik tek bir diyagram üzerinde görebilmesi.
+  - Ortak / sayılan derslerin tekilleştirilmesi ve tiklenen derslerin her iki programa da otomatik yansıması.
+
 - [ ] **Kişisel İlerleme & Senkronizasyon:**
   - Tamamlanan derslerin `localStorage` yerine kullanıcı hesabı (Auth) ile PostgreSQL'de saklanması (çoklu cihaz senkronizasyonu).
   - Otomatik kilit durumu: Tamamlanan derslere göre şu an alınabilir / kilitli derslerin işaretlenmesi.
