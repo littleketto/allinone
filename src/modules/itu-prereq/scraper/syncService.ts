@@ -42,6 +42,31 @@ export interface BulkSyncResult {
   failedPlans: string[];
 }
 
+const COMPUTER_ENG_CODES = new Set(["CEN_LS", "BLG_LS", "BLGE_LS"]);
+
+/**
+ * Applies known ITU curriculum overrides (e.g., legacy 2-credit MT electives in CE / KKTC CE are now 3 credits).
+ */
+function normalizeProgramItemCredits(
+  programCode: string,
+  item: {
+    isElective: boolean;
+    courseTitle: string;
+    electiveGroupName: string | null;
+    credits: number | null;
+  }
+): number | null {
+  if (
+    COMPUTER_ENG_CODES.has(programCode) &&
+    item.isElective &&
+    item.credits === 2 &&
+    /\(MT\)|\bMT\b/i.test(`${item.courseTitle} ${item.electiveGroupName ?? ""}`)
+  ) {
+    return 3;
+  }
+  return item.credits;
+}
+
 async function upsertCoursesBatch(
   courseValues: {
     code: string;
@@ -342,7 +367,7 @@ export async function syncProgramFromObs(
           electiveGroupCode: item.electiveGroupCode,
           electiveGroupName: item.electiveGroupName,
           electiveGroupUrl: item.electiveGroupUrl,
-          credits: item.credits,
+          credits: normalizeProgramItemCredits(config.programCode, item),
           ects: item.ects,
         }))
       );
@@ -514,7 +539,7 @@ export async function syncAllItuProgramsFromObs(
           electiveGroupCode: item.electiveGroupCode,
           electiveGroupName: item.electiveGroupName,
           electiveGroupUrl: item.electiveGroupUrl,
-          credits: item.credits,
+          credits: normalizeProgramItemCredits(config.programCode, item),
           ects: item.ects,
         }))
       );
