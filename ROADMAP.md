@@ -9,7 +9,7 @@ Bu dosya, ileride projeye eklenmesi planlanan özellik ve modül fikirlerini tak
 - [ ] **Okulu Minimum Kaç Dönemde Bitirebileceği Hesabı (Kritik Yol / Zincir Hesabı):**
   - Kullanıcının tiklediği (tamamladığı) dersleri dışarıda bırakarak, kalan dersler arasındaki en uzun ön şart zincirini (DAG kritik yol / topolojik derinlik) hesaplama.
   - `VE` ve `VEYA` kurallarını dikkate alarak teorik **minimum kalan dönem sayısını** ve her döneme denk gelen kritik ders zincirini gösterme.
-  - (Opsiyonel) Dönemlik maksimum kredi/ders sınırı veya Güz/Bahar açılma kısıtlarını da hesaba katabilme.
+  - **İTÜ Ortalamaya Bağlı Dönemlik Maksimum Kredi Sınırı:** Kullanıcının GNO'suna (ortalama dilimine) göre o dönem alabileceği maksimum kredi limitini de hesaba katarak gerçekçi dönem planı/bitirme süresi çıkarma (ve dönemlik Güz/Bahar açılma kısıtlarını dikkate alma).
 
 - [ ] **ÇAP (Çift Anadal) Modu — 2 Programı Aynı Anda Gösterme:**
   - Kullanıcının ana dal + ÇAP yaptığı ikinci programı yan yana veya birleşik tek bir diyagram üzerinde görebilmesi.
