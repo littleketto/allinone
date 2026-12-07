@@ -80,11 +80,7 @@ function CourseNodeComponent({ data }: NodeProps) {
         // Base status styling
         state === "normal" &&
           !completed &&
-          !unlocked &&
           "border-slate-200 hover:border-slate-300 dark:border-white/[0.08] dark:hover:border-white/20",
-        state === "normal" &&
-          unlocked &&
-          "border-blue-500/40 bg-blue-500/[0.05] hover:border-blue-500/60 dark:bg-blue-500/[0.05]",
         state === "normal" &&
           completed &&
           "border-emerald-500/25 bg-emerald-500/[0.05] opacity-60 hover:opacity-85 dark:bg-emerald-500/[0.05]",
