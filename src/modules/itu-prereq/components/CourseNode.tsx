@@ -2,12 +2,15 @@
 
 import React, { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Check } from "lucide-react";
 import { cn } from "@/core/lib/utils";
 import type { DiagramCourseNodeData } from "../types";
 
 export interface CourseNodeRuntimeData extends DiagramCourseNodeData {
   highlightState?: "selected" | "ancestor" | "descendant" | "dimmed" | "normal";
   cardWidth?: number;
+  isCompleted?: boolean;
+  onToggleComplete?: (id: string) => void;
 }
 
 interface BranchPalette {
@@ -121,6 +124,7 @@ function CourseNodeComponent({ data }: NodeProps) {
   const width = d.cardWidth ?? 176;
   const isCompact = width < 130;
   const palette = getBranchPalette(d.branchCode);
+  const completed = Boolean(d.isCompleted);
 
   return (
     <div
@@ -129,7 +133,11 @@ function CourseNodeComponent({ data }: NodeProps) {
         "group relative h-[104px] cursor-pointer overflow-hidden rounded-xl border bg-[var(--surface)] text-left shadow-xs transition-all duration-150",
         isCompact ? "px-2 py-2 pl-2.5" : "px-3 py-2.5 pl-3.5",
         state === "normal" &&
+          !completed &&
           "border-[var(--border)] hover:border-blue-500/60 hover:shadow-md",
+        state === "normal" &&
+          completed &&
+          "border-emerald-500/70 bg-emerald-50/45 hover:border-emerald-500 dark:bg-emerald-950/25",
         state === "selected" &&
           "border-blue-600 ring-2 ring-blue-500/40 shadow-lg dark:border-blue-400",
         state === "ancestor" &&
@@ -143,7 +151,7 @@ function CourseNodeComponent({ data }: NodeProps) {
       <span
         className={cn(
           "pointer-events-none absolute inset-y-0 left-0 w-1",
-          palette.accentBar
+          completed ? "bg-emerald-500" : palette.accentBar
         )}
       />
 
@@ -163,11 +171,31 @@ function CourseNodeComponent({ data }: NodeProps) {
         >
           {d.code}
         </span>
-        {!isCompact && d.credits !== null && (
-          <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)]">
-            {d.credits} Kr
-          </span>
-        )}
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!isCompact && d.credits !== null && (
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {d.credits} Kr
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              d.onToggleComplete?.(d.code);
+            }}
+            title={completed ? "Tamamlandı işaretini kaldır" : "Dersi verdim olarak işaretle"}
+            aria-label={completed ? `${d.code} tamamlandı` : `${d.code} tamamlandı işaretle`}
+            className={cn(
+              "flex h-4.5 w-4.5 items-center justify-center rounded-md border transition-colors",
+              completed
+                ? "border-emerald-500 bg-emerald-500 text-white shadow-xs"
+                : "border-[var(--border)] bg-[var(--bg)]/80 text-transparent hover:border-emerald-500/70 hover:text-emerald-500/50"
+            )}
+          >
+            <Check className="h-3 w-3 stroke-[3]" />
+          </button>
+        </div>
       </div>
 
       <div

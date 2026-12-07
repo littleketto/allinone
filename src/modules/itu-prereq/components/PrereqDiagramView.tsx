@@ -121,6 +121,42 @@ function DiagramCanvas({
   const [focusMode, setFocusMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [completedIds, setCompletedIds] = useState<Set<string>>(() => new Set());
+
+  // Load saved completed courses from localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("allinone:completed-courses");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setCompletedIds(new Set(parsed));
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleCompleted = useCallback((id: string) => {
+    setCompletedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      try {
+        localStorage.setItem(
+          "allinone:completed-courses",
+          JSON.stringify(Array.from(next))
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const [canvasSize, setCanvasSize] = useState({ width: 1280, height: 720 });
 
@@ -206,6 +242,19 @@ function DiagramCanvas({
     () => programs.find((p) => p.id === selectedProgramId) ?? null,
     [programs, selectedProgramId]
   );
+
+  const completedSummary = useMemo(() => {
+    if (!graph) return { count: 0, credits: 0 };
+    let count = 0;
+    let credits = 0;
+    for (const n of graph.nodes) {
+      if (completedIds.has(n.id)) {
+        count++;
+        credits += n.data.credits ?? 0;
+      }
+    }
+    return { count, credits };
+  }, [graph, completedIds]);
 
   const handleFacultyChange = (nextFaculty: string) => {
     setSelectedFaculty(nextFaculty);
@@ -382,6 +431,9 @@ function DiagramCanvas({
             ...n.data,
             highlightState,
             cardWidth: posInfo?.cardWidth ?? MAX_CARD_WIDTH,
+            nodeId: n.id,
+            isCompleted: completedIds.has(n.id),
+            onToggleComplete: toggleCompleted,
           },
         };
       });
@@ -450,7 +502,16 @@ function DiagramCanvas({
       rfNodes: [...headerNodes, ...courseAndElectiveNodes],
       rfEdges: styledEdges,
     };
-  }, [graph, selectedNodeId, chain, focusMode, positionedMap, layoutMetrics.headerX]);
+  }, [
+    graph,
+    selectedNodeId,
+    chain,
+    focusMode,
+    positionedMap,
+    layoutMetrics.headerX,
+    completedIds,
+    toggleCompleted,
+  ]);
 
   // Bound panning: strictly locked horizontally (centered) and bounded vertically to semesters
   const translateExtent = useMemo<[[number, number], [number, number]]>(() => {
@@ -652,6 +713,14 @@ function DiagramCanvas({
             </span>
           </div>
           <div className="hidden items-center gap-3 sm:flex">
+            {completedSummary.count > 0 && (
+              <>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  Tamamlanan: {completedSummary.count} ders ({completedSummary.credits} Kr)
+                </span>
+                <span>·</span>
+              </>
+            )}
             <span>{graph.stats.totalCompulsory} zorunlu</span>
             <span>·</span>
             <span>{graph.stats.totalElectiveSlots} seçmeli havuz</span>
