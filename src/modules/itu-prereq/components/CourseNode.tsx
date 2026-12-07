@@ -83,7 +83,7 @@ function CourseNodeComponent({ data }: NodeProps) {
           "border-slate-200 hover:border-slate-300 dark:border-white/[0.08] dark:hover:border-white/20",
         state === "normal" &&
           completed &&
-          "border-emerald-500/25 bg-emerald-500/[0.05] opacity-60 hover:opacity-85 dark:bg-emerald-500/[0.05]",
+          "border-emerald-500/20 bg-emerald-500/[0.04] opacity-35 hover:opacity-75 dark:bg-emerald-500/[0.04]",
         // Chain highlight overrides
         state === "selected" &&
           "border-blue-500 ring-1 ring-blue-500/50 shadow-lg",

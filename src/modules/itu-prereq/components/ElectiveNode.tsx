@@ -33,7 +33,7 @@ function ElectiveNodeComponent({ data }: NodeProps) {
           "border-indigo-400/40 hover:border-indigo-400/70 dark:border-indigo-400/30 dark:hover:border-indigo-400/60",
         state === "normal" &&
           completed &&
-          "border-emerald-500/25 bg-emerald-500/[0.05] opacity-60 hover:opacity-85 dark:bg-emerald-500/[0.05]",
+          "border-emerald-500/20 bg-emerald-500/[0.04] opacity-35 hover:opacity-75 dark:bg-emerald-500/[0.04]",
         state === "selected" &&
           "border-indigo-500 ring-1 ring-indigo-500/50 shadow-lg",
         state === "dimmed" && "border-white/[0.06] opacity-25"
