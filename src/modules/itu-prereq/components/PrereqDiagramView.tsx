@@ -39,15 +39,18 @@ const nodeTypes = {
 
 type LayoutDirection = "horizontal" | "vertical";
 
-const H_COL_WIDTH = 292;
-const H_CARD_HEIGHT = 126;
-const H_ROW_GAP = 22;
-const H_TOP_OFFSET = 58;
+const CARD_WIDTH = 232;
+const CARD_HEIGHT = 104;
 
-const V_ROW_HEIGHT = 188;
-const V_CARD_WIDTH = 248;
-const V_COL_GAP = 22;
-const V_LEFT_OFFSET = 148;
+const H_COL_GAP = 42;
+const H_COL_WIDTH = CARD_WIDTH + H_COL_GAP; // 274
+const H_ROW_GAP = 14;
+const H_TOP_OFFSET = 46;
+
+const V_ROW_GAP = 44;
+const V_ROW_HEIGHT = CARD_HEIGHT + V_ROW_GAP; // 148
+const V_COL_GAP = 14;
+const V_LEFT_OFFSET = 128;
 
 function findChain(
   startId: string,
@@ -130,23 +133,39 @@ function DiagramCanvas({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // Frame the first 4 semesters comfortably so text stays crisp and readable
+  // Frame 4 semesters along the primary axis AND fit the entire row/column along the cross axis
   const frameFourSemesters = useCallback(
-    (dir: LayoutDirection) => {
+    (dir: LayoutDirection, currentGraph: ProgramGraphPayload) => {
       const rect = canvasWrapperRef.current?.getBoundingClientRect();
       const width = rect?.width || 1180;
       const height = rect?.height || 720;
 
+      const semCounts = new Map<number, number>();
+      for (const n of currentGraph.nodes) {
+        semCounts.set(n.data.semester, (semCounts.get(n.data.semester) ?? 0) + 1);
+      }
+      const maxPerSem = Math.max(1, ...Array.from(semCounts.values()));
+      const visibleSemCount = Math.min(4, Math.max(1, currentGraph.semesters.length));
+      const pad = 32;
+
       if (dir === "horizontal") {
-        // Fit exactly 4 semester columns across the visible viewport width
-        const fourSemWidth = 4 * H_COL_WIDTH;
-        const zoom = Math.min(1.12, Math.max(0.72, (width - 36) / fourSemWidth));
-        setViewport({ x: 20, y: 20, zoom }, { duration: 280 });
+        // Primary axis (X): 4 semesters; Cross axis (Y): full tallest column
+        const neededW = visibleSemCount * H_COL_WIDTH - H_COL_GAP;
+        const neededH =
+          H_TOP_OFFSET + maxPerSem * CARD_HEIGHT + (maxPerSem - 1) * H_ROW_GAP;
+        const zoomX = (width - pad) / neededW;
+        const zoomY = (height - pad) / neededH;
+        const zoom = Math.min(1.12, Math.max(0.38, Math.min(zoomX, zoomY)));
+        setViewport({ x: 16, y: 16, zoom }, { duration: 280 });
       } else {
-        // Fit 4 semester rows vertically in the visible viewport height
-        const fourSemHeight = 4 * V_ROW_HEIGHT;
-        const zoom = Math.min(1.05, Math.max(0.72, (height - 36) / fourSemHeight));
-        setViewport({ x: 20, y: 20, zoom }, { duration: 280 });
+        // Primary axis (Y): 4 semesters; Cross axis (X): full widest row
+        const neededW =
+          V_LEFT_OFFSET + maxPerSem * CARD_WIDTH + (maxPerSem - 1) * V_COL_GAP;
+        const neededH = visibleSemCount * V_ROW_HEIGHT - V_ROW_GAP;
+        const zoomX = (width - pad) / neededW;
+        const zoomY = (height - pad) / neededH;
+        const zoom = Math.min(1.08, Math.max(0.38, Math.min(zoomX, zoomY)));
+        setViewport({ x: 16, y: 16, zoom }, { duration: 280 });
       }
     },
     [setViewport]
@@ -241,10 +260,10 @@ function DiagramCanvas({
     }
   }, [selectedProgramId, loadProgramGraph]);
 
-  // Reframe to 4 readable semesters whenever graph or layout direction changes
+  // Reframe to 4 readable semesters + full cross-axis whenever graph or layout direction changes
   useEffect(() => {
     if (!graph) return;
-    const timer = setTimeout(() => frameFourSemesters(layoutDir), 60);
+    const timer = setTimeout(() => frameFourSemesters(layoutDir, graph), 60);
     return () => clearTimeout(timer);
   }, [graph, layoutDir, frameFourSemesters]);
 
@@ -326,11 +345,11 @@ function DiagramCanvas({
         if (layoutDir === "horizontal") {
           map.set(n.id, {
             x: semIdx * H_COL_WIDTH,
-            y: H_TOP_OFFSET + itemIdx * (H_CARD_HEIGHT + H_ROW_GAP),
+            y: H_TOP_OFFSET + itemIdx * (CARD_HEIGHT + H_ROW_GAP),
           });
         } else {
           map.set(n.id, {
-            x: V_LEFT_OFFSET + itemIdx * (V_CARD_WIDTH + V_COL_GAP),
+            x: V_LEFT_OFFSET + itemIdx * (CARD_WIDTH + V_COL_GAP),
             y: semIdx * V_ROW_HEIGHT,
           });
         }

@@ -12,8 +12,8 @@ function SemesterHeaderNodeComponent({ data }: NodeProps) {
 
   if (direction === "vertical") {
     return (
-      <div className="pointer-events-none flex w-[124px] flex-col items-start justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/95 px-3 py-2.5 backdrop-blur-xs">
-        <span className="text-sm font-bold tracking-tight text-[var(--text)]">
+      <div className="pointer-events-none flex w-[112px] flex-col items-start justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/95 px-2.5 py-2 backdrop-blur-xs">
+        <span className="text-xs font-bold tracking-tight text-[var(--text)]">
           {semester}. Yarıyıl
         </span>
         <span className="mt-0.5 text-[11px] font-medium text-[var(--text-muted)]">
@@ -24,8 +24,8 @@ function SemesterHeaderNodeComponent({ data }: NodeProps) {
   }
 
   return (
-    <div className="pointer-events-none flex w-[248px] items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/95 px-3.5 py-2 backdrop-blur-xs">
-      <span className="text-sm font-bold tracking-tight text-[var(--text)]">
+    <div className="pointer-events-none flex w-[232px] items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/95 px-3 py-1.5 backdrop-blur-xs">
+      <span className="text-xs font-bold tracking-tight text-[var(--text)]">
         {semester}. Yarıyıl
       </span>
       <span className="text-[11px] font-medium text-[var(--text-muted)]">
