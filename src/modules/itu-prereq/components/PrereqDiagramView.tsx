@@ -40,8 +40,8 @@ const MIN_CARD_WIDTH = 82;
 const CARD_HEIGHT = 104;
 const ROW_GAP = 54;
 const ROW_HEIGHT = CARD_HEIGHT + ROW_GAP; // 158
-const HEADER_WIDTH = 92;
-const HEADER_GAP = 16;
+const HEADER_WIDTH = 108;
+const HEADER_GAP = 14;
 
 function findChain(
   startId: string,
@@ -323,9 +323,14 @@ function DiagramCanvas({
         : null;
 
     const semesterCounts = new Map<number, number>();
+    const semesterCredits = new Map<number, number>();
     for (const n of graph.nodes) {
       const sem = n.data.semester;
       semesterCounts.set(sem, (semesterCounts.get(sem) ?? 0) + 1);
+      semesterCredits.set(
+        sem,
+        (semesterCredits.get(sem) ?? 0) + (n.data.credits ?? 0)
+      );
     }
 
     const headerNodes: Node[] = graph.semesters.map((sem, idx) => ({
@@ -338,6 +343,7 @@ function DiagramCanvas({
       data: {
         semester: sem,
         count: semesterCounts.get(sem) ?? 0,
+        totalCredits: semesterCredits.get(sem) ?? 0,
       },
     }));
 
