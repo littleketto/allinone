@@ -7,7 +7,6 @@ import type { DiagramCourseNodeData } from "../types";
 
 export interface CourseNodeRuntimeData extends DiagramCourseNodeData {
   highlightState?: "selected" | "ancestor" | "descendant" | "dimmed" | "normal";
-  direction?: "horizontal" | "vertical";
 }
 
 function branchBadgeColor(branch: string): string {
@@ -31,12 +30,11 @@ function branchBadgeColor(branch: string): string {
 function CourseNodeComponent({ data }: NodeProps) {
   const d = data as unknown as CourseNodeRuntimeData;
   const state = d.highlightState ?? "normal";
-  const isVertical = d.direction === "vertical";
 
   return (
     <div
       className={cn(
-        "group relative h-[102px] w-[228px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3.5 py-2.5 text-left shadow-xs transition-all duration-150",
+        "group relative h-[104px] w-[176px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3 py-2.5 text-left shadow-xs transition-all duration-150",
         state === "normal" &&
           "border-[var(--border)] hover:border-blue-500/60 hover:shadow-md",
         state === "selected" &&
@@ -50,14 +48,14 @@ function CourseNodeComponent({ data }: NodeProps) {
     >
       <Handle
         type="target"
-        position={isVertical ? Position.Top : Position.Left}
+        position={Position.Top}
         className="!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500"
       />
 
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+      <div className="mb-1.5 flex items-center justify-between gap-1.5">
         <span
           className={cn(
-            "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-bold tracking-wide",
+            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-wide",
             branchBadgeColor(d.branchCode)
           )}
         >
@@ -71,7 +69,7 @@ function CourseNodeComponent({ data }: NodeProps) {
       </div>
 
       <div
-        className="line-clamp-2 min-h-[36px] text-[13px] font-medium leading-snug text-[var(--text)]"
+        className="line-clamp-2 min-h-[36px] text-xs font-medium leading-snug text-[var(--text)]"
         title={d.title}
       >
         {d.title}
@@ -79,7 +77,7 @@ function CourseNodeComponent({ data }: NodeProps) {
 
       <Handle
         type="source"
-        position={isVertical ? Position.Bottom : Position.Right}
+        position={Position.Bottom}
         className="!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500"
       />
     </div>

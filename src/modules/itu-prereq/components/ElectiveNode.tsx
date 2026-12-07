@@ -17,7 +17,7 @@ function ElectiveNodeComponent({ data }: NodeProps) {
   return (
     <div
       className={cn(
-        "group relative h-[102px] w-[228px] cursor-pointer rounded-xl border border-dashed bg-indigo-50/50 px-3.5 py-2.5 text-left transition-all duration-150 dark:bg-indigo-950/25",
+        "group relative h-[104px] w-[176px] cursor-pointer rounded-xl border border-dashed bg-indigo-50/50 px-3 py-2.5 text-left transition-all duration-150 dark:bg-indigo-950/25",
         state === "normal" &&
           "border-indigo-400/70 hover:border-indigo-500 hover:shadow-md dark:border-indigo-500/50",
         state === "selected" &&
@@ -25,8 +25,8 @@ function ElectiveNodeComponent({ data }: NodeProps) {
         state === "dimmed" && "border-indigo-300/40 opacity-25"
       )}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+      <div className="mb-1.5 flex items-center justify-between gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
           <Layers className="h-3 w-3" />
           SEÇMELİ
         </span>
@@ -34,7 +34,7 @@ function ElectiveNodeComponent({ data }: NodeProps) {
       </div>
 
       <div
-        className="line-clamp-2 min-h-[36px] text-[13px] font-medium leading-snug text-[var(--text)]"
+        className="line-clamp-2 min-h-[36px] text-xs font-medium leading-snug text-[var(--text)]"
         title={d.groupName}
       >
         {d.groupName}

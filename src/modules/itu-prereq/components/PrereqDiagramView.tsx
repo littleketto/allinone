@@ -13,9 +13,7 @@ import {
 } from "@xyflow/react";
 import {
   AlertCircle,
-  ArrowDownUp,
   ArrowLeft,
-  ArrowLeftRight,
   Loader2,
   RefreshCw,
   Search,
@@ -37,20 +35,12 @@ const nodeTypes = {
   semesterHeader: SemesterHeaderNode,
 };
 
-type LayoutDirection = "horizontal" | "vertical";
-
-const CARD_WIDTH = 228;
-const CARD_HEIGHT = 102;
-
-const H_COL_GAP = 42;
-const H_COL_WIDTH = CARD_WIDTH + H_COL_GAP; // 270
-const H_ROW_GAP = 14;
-const H_TOP_OFFSET = 48;
-
-const V_ROW_GAP = 56;
-const V_ROW_HEIGHT = CARD_HEIGHT + V_ROW_GAP; // 158
-const V_COL_GAP = 16;
-const V_LEFT_OFFSET = 128;
+const CARD_WIDTH = 176;
+const CARD_HEIGHT = 104;
+const ROW_GAP = 54;
+const ROW_HEIGHT = CARD_HEIGHT + ROW_GAP; // 158
+const COL_GAP = 10;
+const LEFT_OFFSET = 108;
 
 function findChain(
   startId: string,
@@ -121,7 +111,6 @@ function DiagramCanvas({
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(
     initialPick?.id ?? null
   );
-  const [layoutDir, setLayoutDir] = useState<LayoutDirection>("horizontal");
 
   const [graph, setGraph] = useState<ProgramGraphPayload | null>(null);
   const [loading, setLoading] = useState(false);
@@ -135,9 +124,9 @@ function DiagramCanvas({
 
   const [fixedZoom, setFixedZoom] = useState(1);
 
-  // Frame exactly 4 semesters at a comfortable, large readable size
-  const frameFourSemesters = useCallback(
-    (dir: LayoutDirection, currentGraph: ProgramGraphPayload) => {
+  // Fit every course in the widest semester row horizontally and show ~4 semesters vertically
+  const frameVerticalView = useCallback(
+    (currentGraph: ProgramGraphPayload) => {
       const rect = canvasWrapperRef.current?.getBoundingClientRect();
       const width = rect?.width || 1280;
       const height = rect?.height || 720;
@@ -147,27 +136,21 @@ function DiagramCanvas({
         semCounts.set(n.data.semester, (semCounts.get(n.data.semester) ?? 0) + 1);
       }
       const maxPerSem = Math.max(1, ...Array.from(semCounts.values()));
+      const pad = 28;
+
+      // Exact width required so ALL courses in a row fit on screen
+      const neededW =
+        LEFT_OFFSET + maxPerSem * CARD_WIDTH + (maxPerSem - 1) * COL_GAP;
+      const zoomX = (width - pad) / neededW;
+
+      // Also ensure we don't zoom in excessively if a semester has few courses
       const visibleSemCount = Math.min(4, Math.max(1, currentGraph.semesters.length));
-      const pad = 32;
+      const neededH = visibleSemCount * ROW_HEIGHT - ROW_GAP;
+      const zoomY = (height - pad) / neededH;
 
-      let zoom = 1;
-      if (dir === "horizontal") {
-        // Fit 4 semester columns horizontally and the tallest column vertically
-        const neededW = visibleSemCount * H_COL_WIDTH - H_COL_GAP;
-        const neededH =
-          H_TOP_OFFSET + maxPerSem * CARD_HEIGHT + (maxPerSem - 1) * H_ROW_GAP;
-        const zoomX = (width - pad) / neededW;
-        const zoomY = (height - pad) / neededH;
-        zoom = Math.min(1.12, Math.max(0.72, Math.min(zoomX, zoomY)));
-      } else {
-        // Fit exactly 4 semester rows vertically so cards stay large and readable
-        const neededH = visibleSemCount * V_ROW_HEIGHT - V_ROW_GAP;
-        const zoomY = (height - pad) / neededH;
-        zoom = Math.min(1.12, Math.max(0.85, zoomY));
-      }
-
+      const zoom = Math.min(zoomX, zoomY, 1.05);
       setFixedZoom(zoom);
-      setViewport({ x: 16, y: 16, zoom }, { duration: 0 });
+      setViewport({ x: 14, y: 14, zoom }, { duration: 0 });
     },
     [setViewport]
   );
@@ -261,12 +244,12 @@ function DiagramCanvas({
     }
   }, [selectedProgramId, loadProgramGraph]);
 
-  // Reframe to 4 readable semesters + full cross-axis whenever graph or layout direction changes
+  // Reframe whenever graph loads
   useEffect(() => {
     if (!graph) return;
-    const timer = setTimeout(() => frameFourSemesters(layoutDir, graph), 60);
+    const timer = setTimeout(() => frameVerticalView(graph), 60);
     return () => clearTimeout(timer);
-  }, [graph, layoutDir, frameFourSemesters]);
+  }, [graph, frameVerticalView]);
 
   const handleSyncCurrentProgram = async () => {
     setSyncing(true);
@@ -328,7 +311,7 @@ function DiagramCanvas({
     return findChain(selectedNodeId, graph.edges);
   }, [graph, selectedNodeId, selectedNode]);
 
-  // Compute dynamic positions for either horizontal (left->right) or vertical (top->bottom)
+  // Compute vertical (top -> bottom) positions
   const positionedMap = useMemo(() => {
     const map = new Map<string, { x: number; y: number }>();
     if (!graph) return map;
@@ -343,22 +326,15 @@ function DiagramCanvas({
     graph.semesters.forEach((sem, semIdx) => {
       const list = bySem.get(sem) ?? [];
       list.forEach((n, itemIdx) => {
-        if (layoutDir === "horizontal") {
-          map.set(n.id, {
-            x: semIdx * H_COL_WIDTH,
-            y: H_TOP_OFFSET + itemIdx * (CARD_HEIGHT + H_ROW_GAP),
-          });
-        } else {
-          map.set(n.id, {
-            x: V_LEFT_OFFSET + itemIdx * (CARD_WIDTH + V_COL_GAP),
-            y: semIdx * V_ROW_HEIGHT,
-          });
-        }
+        map.set(n.id, {
+          x: LEFT_OFFSET + itemIdx * (CARD_WIDTH + COL_GAP),
+          y: semIdx * ROW_HEIGHT,
+        });
       });
     });
 
     return map;
-  }, [graph, layoutDir]);
+  }, [graph]);
 
   const { rfNodes, rfEdges } = useMemo(() => {
     if (!graph) return { rfNodes: [] as Node[], rfEdges: [] as Edge[] };
@@ -379,17 +355,13 @@ function DiagramCanvas({
     const headerNodes: Node[] = graph.semesters.map((sem, idx) => ({
       id: `__sem_${sem}`,
       type: "semesterHeader",
-      position:
-        layoutDir === "horizontal"
-          ? { x: idx * H_COL_WIDTH, y: 0 }
-          : { x: 0, y: idx * V_ROW_HEIGHT + 30 },
+      position: { x: 0, y: idx * ROW_HEIGHT + 28 },
       draggable: false,
       selectable: false,
       focusable: false,
       data: {
         semester: sem,
         count: semesterCounts.get(sem) ?? 0,
-        direction: layoutDir,
       },
     }));
 
@@ -423,7 +395,7 @@ function DiagramCanvas({
           type: n.type,
           position: positionedMap.get(n.id) ?? n.position,
           draggable: false,
-          data: { ...n.data, highlightState, direction: layoutDir },
+          data: { ...n.data, highlightState },
         };
       });
 
@@ -490,29 +462,29 @@ function DiagramCanvas({
       rfNodes: [...headerNodes, ...courseAndElectiveNodes],
       rfEdges: styledEdges,
     };
-  }, [graph, selectedNodeId, chain, focusMode, layoutDir, positionedMap]);
+  }, [graph, selectedNodeId, chain, focusMode, positionedMap]);
 
   // Bound panning so the user cannot scroll into infinite empty space
   const translateExtent = useMemo<[[number, number], [number, number]]>(() => {
     if (rfNodes.length === 0) {
       return [
-        [-40, -40],
+        [-20, -20],
         [1400, 900],
       ];
     }
     let maxX = 0;
     let maxY = 0;
     for (const n of rfNodes) {
-      const w = n.id.startsWith("__sem_") && layoutDir === "vertical" ? 112 : CARD_WIDTH;
+      const w = n.id.startsWith("__sem_") ? 96 : CARD_WIDTH;
       const h = n.id.startsWith("__sem_") ? 44 : CARD_HEIGHT;
       if (n.position.x + w > maxX) maxX = n.position.x + w;
       if (n.position.y + h > maxY) maxY = n.position.y + h;
     }
     return [
-      [-32, -32],
-      [maxX + 48, maxY + 48],
+      [-16, -16],
+      [maxX + 24, maxY + 32],
     ];
-  }, [rfNodes, layoutDir]);
+  }, [rfNodes]);
 
   const searchMatches = useMemo(() => {
     if (!graph || !searchQuery.trim()) return [];
@@ -537,7 +509,7 @@ function DiagramCanvas({
     setSearchOpen(false);
     setSearchQuery("");
     if (pos) {
-      setCenter(pos.x + 116, pos.y + 43, {
+      setCenter(pos.x + 88, pos.y + 52, {
         zoom: fixedZoom,
         duration: 300,
       });
@@ -571,38 +543,6 @@ function DiagramCanvas({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Layout Direction Switcher (Horizontal <-> Vertical) */}
-            <div
-              className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5"
-              role="group"
-              aria-label="Dallanma yönü"
-            >
-              <button
-                onClick={() => setLayoutDir("horizontal")}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  layoutDir === "horizontal"
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-                title="Soldan sağa (Yatay)"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Yatay</span>
-              </button>
-              <button
-                onClick={() => setLayoutDir("vertical")}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  layoutDir === "vertical"
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-                title="Yukarıdan aşağıya (Dikey)"
-              >
-                <ArrowDownUp className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Dikey</span>
-              </button>
-            </div>
-
             {/* Course Search */}
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -780,7 +720,6 @@ function DiagramCanvas({
         ) : (
           <div ref={canvasWrapperRef} className="relative h-full min-w-0 flex-1">
             <ReactFlow
-              key={layoutDir}
               nodes={rfNodes}
               edges={rfEdges}
               nodeTypes={nodeTypes}
