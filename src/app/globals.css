@@ -36,6 +36,12 @@ body {
   display: none !important;
 }
 
+.react-flow__edges,
+.react-flow__edge,
+.react-flow__edge-interaction {
+  pointer-events: none !important;
+}
+
 .react-flow__controls {
   border-radius: 0.75rem;
   overflow: hidden;
