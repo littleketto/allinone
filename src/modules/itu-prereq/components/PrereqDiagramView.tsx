@@ -12,13 +12,7 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-import {
-  AlertCircle,
-  ArrowLeft,
-  Loader2,
-  Search,
-  X,
-} from "lucide-react";
+import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import type {
   DiagramNode,
   ProgramGraphPayload,
@@ -119,8 +113,6 @@ function DiagramCanvas({
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [focusMode, setFocusMode] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => new Set());
 
   // Load saved completed courses from localStorage
@@ -534,28 +526,10 @@ function DiagramCanvas({
     ];
   }, [rfNodes, layoutMetrics.flowW]);
 
-  const searchMatches = useMemo(() => {
-    if (!graph || !searchQuery.trim()) return [];
-    const q = searchQuery.trim().toLowerCase();
-    return graph.nodes
-      .filter((n) => {
-        if (n.data.kind === "course") {
-          return (
-            n.data.code.toLowerCase().includes(q) ||
-            n.data.title.toLowerCase().includes(q)
-          );
-        }
-        return n.data.groupName.toLowerCase().includes(q);
-      })
-      .slice(0, 8);
-  }, [graph, searchQuery]);
-
   const handleJumpToNode = (nodeId: string) => {
     if (!graph) return;
     const pos = positionedMap.get(nodeId);
     setSelectedNodeId(nodeId);
-    setSearchOpen(false);
-    setSearchQuery("");
     if (pos) {
       setCenter(layoutMetrics.flowW / 2, pos.y + 52, {
         zoom: fixedZoom,
@@ -587,61 +561,6 @@ function DiagramCanvas({
                   ? `${activeProgram.facultyName} · ${activeProgram.programName}`
                   : `${programs.length} müfredat planı yüklü`}
               </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Course Search */}
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onFocus={() => setSearchOpen(true)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setSearchOpen(true);
-                }}
-                placeholder="Ders ara (kod veya ad)..."
-                className="w-40 rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-7 text-xs outline-none focus:border-blue-500 sm:w-52"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSearchOpen(false);
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text)]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-
-              {searchOpen && searchMatches.length > 0 && (
-                <div className="absolute right-0 top-full z-40 mt-1 w-72 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xl">
-                  {searchMatches.map((n) => (
-                    <button
-                      key={n.id}
-                      onClick={() => handleJumpToNode(n.id)}
-                      className="flex w-full items-center justify-between gap-2 border-b border-[var(--border)]/60 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-[var(--surface-muted)]"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold">
-                          {n.data.kind === "course" ? n.data.code : "Seçmeli"}
-                        </div>
-                        <div className="truncate text-[11px] text-[var(--text-muted)]">
-                          {n.data.kind === "course"
-                            ? n.data.title
-                            : n.data.groupName}
-                        </div>
-                      </div>
-                      <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
-                        {n.data.semester}. Y.
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -769,7 +688,6 @@ function DiagramCanvas({
               onPaneClick={() => {
                 setSelectedNodeId(null);
                 setFocusMode(false);
-                setSearchOpen(false);
               }}
               minZoom={fixedZoom}
               maxZoom={fixedZoom}
