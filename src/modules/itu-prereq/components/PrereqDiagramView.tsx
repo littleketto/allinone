@@ -458,29 +458,30 @@ function DiagramCanvas({
           source: e.source,
           target: e.target,
           type: "default",
-          zIndex: isHighlighted ? 20 : 5,
+          zIndex: isHighlighted ? 20 : 0,
           animated: Boolean(isHighlighted),
           label: e.relation === "OR" ? "VEYA" : undefined,
           labelStyle: {
             fontSize: 10,
             fontWeight: 700,
             fill: stroke,
+            opacity: isDimmed ? 0.1 : isHighlighted ? 1 : 0.45,
           },
           labelBgStyle: {
             fill: "var(--surface)",
-            fillOpacity: 0.9,
+            fillOpacity: isHighlighted ? 0.9 : 0.65,
           },
           style: {
             stroke,
-            strokeWidth: isHighlighted ? 2.6 : 1.7,
+            strokeWidth: isHighlighted ? 2.4 : 1.25,
             strokeDasharray: e.relation === "OR" ? "6 4" : undefined,
-            opacity: isDimmed ? 0.1 : isHighlighted ? 1 : 0.78,
+            opacity: isDimmed ? 0.07 : isHighlighted ? 0.95 : 0.28,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
             color: stroke,
-            width: 15,
-            height: 15,
+            width: 14,
+            height: 14,
           },
         };
       });
