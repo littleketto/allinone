@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluatePrerequisites,
   normalizeCourseCode,
   parsePrerequisiteText,
   resolveCurriculumEdges,
@@ -65,5 +66,16 @@ describe("ITU Prerequisite Parser", () => {
     expect(parsePrerequisiteText("")).toBeNull();
     expect(parsePrerequisiteText("Yok")).toBeNull();
     expect(parsePrerequisiteText("-")).toBeNull();
+  });
+
+  it("evaluates prerequisite eligibility with TR/EN equivalence and AND/OR rules", () => {
+    const ast = parsePrerequisiteText(
+      "( MAT 103 MIN. DD Veya MAT 103E MIN. DD ) Ve ( CEN 102E MIN. DD Veya CEN 103E MIN. DD )"
+    );
+    expect(evaluatePrerequisites(ast, new Set(["MAT 103E"])).eligible).toBe(false);
+    expect(
+      evaluatePrerequisites(ast, new Set(["MAT 103E", "CEN 102E"])).eligible
+    ).toBe(true);
+    expect(evaluatePrerequisites(null, new Set()).eligible).toBe(true);
   });
 });

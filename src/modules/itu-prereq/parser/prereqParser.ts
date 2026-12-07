@@ -276,3 +276,52 @@ export function resolveCurriculumEdges(
   walk(ast, false);
   return Array.from(results.values());
 }
+
+export interface PrereqEvaluation {
+  eligible: boolean;
+  extraNotes: string[];
+}
+
+/**
+ * Evaluates whether a course's prerequisite AST is satisfied by the user's completed courses.
+ * Matches both exact codes and TR/EN equivalents (e.g. "MAT 103E" satisfies "MAT 103").
+ */
+export function evaluatePrerequisites(
+  ast: PrereqAstNode | null | undefined,
+  completedCourseCodes: Set<string>
+): PrereqEvaluation {
+  if (!ast) return { eligible: true, extraNotes: [] };
+
+  const completedBase = new Set<string>();
+  for (const c of completedCourseCodes) {
+    completedBase.add(baseCourseCode(c));
+  }
+
+  const extraNotes: string[] = [];
+
+  const check = (node: PrereqAstNode): boolean => {
+    if (node.type === "COURSE") {
+      const norm = normalizeCourseCode(node.code);
+      return (
+        completedCourseCodes.has(norm) ||
+        completedBase.has(baseCourseCode(norm))
+      );
+    }
+    if (node.type === "OTHER") {
+      extraNotes.push(node.text);
+      return true;
+    }
+    if (node.type === "AND") {
+      return node.children.every(check);
+    }
+    if (node.type === "OR") {
+      return node.children.some(check);
+    }
+    return true;
+  };
+
+  return {
+    eligible: check(ast),
+    extraNotes,
+  };
+}

@@ -4,12 +4,16 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpLeft,
+  CheckCircle2,
+  Filter,
   Focus,
   Layers,
   Loader2,
+  Lock,
   Search,
   X,
 } from "lucide-react";
+import { evaluatePrerequisites } from "../parser/prereqParser";
 import type {
   DiagramCourseNodeData,
   DiagramEdge,
@@ -23,6 +27,7 @@ interface DetailPanelProps {
   selectedNode: DiagramNode | null;
   allNodes: DiagramNode[];
   edges: DiagramEdge[];
+  completedIds: Set<string>;
   focusMode: boolean;
   onToggleFocusMode: () => void;
   onSelectCourseById: (id: string) => void;
@@ -34,15 +39,17 @@ export function DetailPanel({
   selectedNode,
   allNodes,
   edges,
+  completedIds,
   focusMode,
   onToggleFocusMode,
   onSelectCourseById,
   onClose,
 }: DetailPanelProps) {
   const [electiveSearch, setElectiveSearch] = useState("");
-  const [lazyElectives, setLazyElectives] = useState<ElectiveCourseItem[] | null>(
-    null
-  );
+  const [onlyEligible, setOnlyEligible] = useState(false);
+  const [lazyElectives, setLazyElectives] = useState<
+    ElectiveCourseItem[] | null
+  >(null);
   const [loadingElectives, setLoadingElectives] = useState(false);
 
   const isElective = selectedNode?.data.kind === "elective";
@@ -101,7 +108,18 @@ export function DetailPanel({
         ? electiveData.courses
         : lazyElectives ?? [];
 
-    const filtered = activeCourses.filter((c) => {
+    const evaluatedCourses = activeCourses.map((c) => {
+      const evaluation = evaluatePrerequisites(c.prereqAst, completedIds);
+      return {
+        ...c,
+        eligible: evaluation.eligible,
+      };
+    });
+
+    const eligibleCount = evaluatedCourses.filter((c) => c.eligible).length;
+
+    const filtered = evaluatedCourses.filter((c) => {
+      if (onlyEligible && !c.eligible) return false;
       const q = electiveSearch.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -124,7 +142,7 @@ export function DetailPanel({
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               {loadingElectives
                 ? "İTÜ ÖBS'den yükleniyor..."
-                : `${activeCourses.length} ders listeleniyor`}
+                : `${activeCourses.length} ders · ${eligibleCount} alınabilir`}
               {electiveData.credits !== null
                 ? ` · ${electiveData.credits} Kredi`
                 : ""}
@@ -140,7 +158,7 @@ export function DetailPanel({
           </button>
         </div>
 
-        <div className="border-b border-[var(--border)] p-3">
+        <div className="space-y-2 border-b border-[var(--border)] p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
@@ -151,6 +169,24 @@ export function DetailPanel({
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-indigo-500"
             />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setOnlyEligible((v) => !v)}
+            className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              onlyEligible
+                ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]"
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Filter className="h-3.5 w-3.5" />
+              Sadece alabileceklerimi göster
+            </span>
+            <span className="rounded bg-[var(--surface)]/80 px-1.5 py-0.5 text-[10px] font-bold">
+              {eligibleCount}/{activeCourses.length}
+            </span>
+          </button>
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto p-3">
@@ -161,18 +197,37 @@ export function DetailPanel({
             </div>
           ) : filtered.length === 0 ? (
             <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-              Eşleşen seçmeli ders bulunamadı.
+              {onlyEligible && activeCourses.length > 0
+                ? "Şu anki tikli derslerinize göre bu havuzdan alınabilir ders bulunamadı."
+                : "Eşleşen seçmeli ders bulunamadı."}
             </div>
           ) : (
             filtered.map((c) => (
               <div
                 key={c.courseCode}
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-3"
+                className={`rounded-xl border p-3 transition-colors ${
+                  c.eligible
+                    ? "border-[var(--border)] bg-[var(--bg)]/60"
+                    : "border-[var(--border)]/60 bg-[var(--bg)]/30 opacity-65"
+                }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                    {c.courseCode}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                      {c.courseCode}
+                    </span>
+                    {c.eligible ? (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="h-2.5 w-2.5" />
+                        Alınabilir
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                        <Lock className="h-2.5 w-2.5" />
+                        Ön şart eksik
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[11px] text-[var(--text-muted)]">
                     {c.credits !== null ? `${c.credits} Kr` : ""}
                     {c.ects !== null ? ` · ${c.ects} AKTS` : ""}

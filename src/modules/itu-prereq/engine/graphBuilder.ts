@@ -34,6 +34,7 @@ export function buildProgramGraph(
       credits: row.credits,
       ects: row.ects,
       rawPrereqText: courseInfo?.rawPrereqText || undefined,
+      prereqAst: courseInfo?.prereqAst ?? null,
     });
     electivesByGroup.set(row.electiveGroupCode, list);
   }

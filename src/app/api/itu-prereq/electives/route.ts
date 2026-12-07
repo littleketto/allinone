@@ -71,16 +71,25 @@ export async function GET(request: Request) {
       codes.length > 0
         ? await db.select().from(courses).where(inArray(courses.code, codes))
         : [];
-    const prereqMap = new Map(courseRows.map((c) => [c.code, c.rawPrereqText]));
+    const prereqMap = new Map(
+      courseRows.map((c) => [
+        c.code,
+        { rawPrereqText: c.rawPrereqText, prereqAst: c.prereqAst },
+      ])
+    );
 
     return NextResponse.json({
-      courses: rows.map((r) => ({
-        courseCode: r.courseCode,
-        courseTitle: r.courseTitle,
-        credits: r.credits,
-        ects: r.ects,
-        rawPrereqText: prereqMap.get(r.courseCode) || undefined,
-      })),
+      courses: rows.map((r) => {
+        const info = prereqMap.get(r.courseCode);
+        return {
+          courseCode: r.courseCode,
+          courseTitle: r.courseTitle,
+          credits: r.credits,
+          ects: r.ects,
+          rawPrereqText: info?.rawPrereqText || undefined,
+          prereqAst: info?.prereqAst ?? null,
+        };
+      }),
     });
   } catch (err) {
     console.error("[GET /api/itu-prereq/electives]", err);

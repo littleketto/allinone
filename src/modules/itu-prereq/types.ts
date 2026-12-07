@@ -22,6 +22,7 @@ export interface ElectiveCourseItem {
   credits: number | null;
   ects: number | null;
   rawPrereqText?: string;
+  prereqAst?: PrereqAstNode | null;
 }
 
 export interface DiagramCourseNodeData {
