@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -12,7 +12,15 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-import { AlertCircle, Loader2, RefreshCw, Search, X } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowDownUp,
+  ArrowLeftRight,
+  Loader2,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import type {
   DiagramNode,
   ProgramGraphPayload,
@@ -28,6 +36,18 @@ const nodeTypes = {
   electiveNode: ElectiveNode,
   semesterHeader: SemesterHeaderNode,
 };
+
+type LayoutDirection = "horizontal" | "vertical";
+
+const H_COL_WIDTH = 292;
+const H_CARD_HEIGHT = 126;
+const H_ROW_GAP = 22;
+const H_TOP_OFFSET = 58;
+
+const V_ROW_HEIGHT = 188;
+const V_CARD_WIDTH = 248;
+const V_COL_GAP = 22;
+const V_LEFT_OFFSET = 148;
 
 function findChain(
   startId: string,
@@ -80,7 +100,8 @@ function DiagramCanvas({
 }: {
   initialPrograms: ProgramSummary[];
 }) {
-  const { setCenter, fitView } = useReactFlow();
+  const { setCenter, setViewport } = useReactFlow();
+  const canvasWrapperRef = useRef<HTMLDivElement>(null);
 
   const [programs, setPrograms] = useState<ProgramSummary[]>(initialPrograms);
   const initialPick = useMemo(
@@ -97,6 +118,7 @@ function DiagramCanvas({
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(
     initialPick?.id ?? null
   );
+  const [layoutDir, setLayoutDir] = useState<LayoutDirection>("horizontal");
 
   const [graph, setGraph] = useState<ProgramGraphPayload | null>(null);
   const [loading, setLoading] = useState(false);
@@ -108,6 +130,28 @@ function DiagramCanvas({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
 
+  // Frame the first 4 semesters comfortably so text stays crisp and readable
+  const frameFourSemesters = useCallback(
+    (dir: LayoutDirection) => {
+      const rect = canvasWrapperRef.current?.getBoundingClientRect();
+      const width = rect?.width || 1180;
+      const height = rect?.height || 720;
+
+      if (dir === "horizontal") {
+        // Fit exactly 4 semester columns across the visible viewport width
+        const fourSemWidth = 4 * H_COL_WIDTH;
+        const zoom = Math.min(1.12, Math.max(0.72, (width - 36) / fourSemWidth));
+        setViewport({ x: 20, y: 20, zoom }, { duration: 280 });
+      } else {
+        // Fit 4 semester rows vertically in the visible viewport height
+        const fourSemHeight = 4 * V_ROW_HEIGHT;
+        const zoom = Math.min(1.05, Math.max(0.72, (height - 36) / fourSemHeight));
+        setViewport({ x: 20, y: 20, zoom }, { duration: 280 });
+      }
+    },
+    [setViewport]
+  );
+
   // 1. Unique faculties
   const faculties = useMemo(() => {
     const set = new Set<string>();
@@ -117,7 +161,10 @@ function DiagramCanvas({
 
   // 2. Programs in selected faculty
   const facultyPrograms = useMemo(() => {
-    const map = new Map<string, { key: string; name: string; sample: ProgramSummary }>();
+    const map = new Map<
+      string,
+      { key: string; name: string; sample: ProgramSummary }
+    >();
     for (const p of programs) {
       if (p.facultyName !== selectedFaculty) continue;
       const key = `${p.facultyName}::${p.programName}`;
@@ -168,29 +215,25 @@ function DiagramCanvas({
     }
   };
 
-  const loadProgramGraph = useCallback(
-    async (programId: number) => {
-      setLoading(true);
-      setError(null);
-      setSelectedNodeId(null);
-      setFocusMode(false);
-      try {
-        const res = await fetch(`/api/itu-prereq/programs/${programId}`);
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.error || "Diyagram yüklenemedi.");
-        }
-        const data: ProgramGraphPayload = await res.json();
-        setGraph(data);
-        setTimeout(() => fitView({ padding: 0.14, duration: 300 }), 80);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Beklenmeyen hata.");
-      } finally {
-        setLoading(false);
+  const loadProgramGraph = useCallback(async (programId: number) => {
+    setLoading(true);
+    setError(null);
+    setSelectedNodeId(null);
+    setFocusMode(false);
+    try {
+      const res = await fetch(`/api/itu-prereq/programs/${programId}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Diyagram yüklenemedi.");
       }
-    },
-    [fitView]
-  );
+      const data: ProgramGraphPayload = await res.json();
+      setGraph(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Beklenmeyen hata.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (selectedProgramId) {
@@ -198,20 +241,28 @@ function DiagramCanvas({
     }
   }, [selectedProgramId, loadProgramGraph]);
 
+  // Reframe to 4 readable semesters whenever graph or layout direction changes
+  useEffect(() => {
+    if (!graph) return;
+    const timer = setTimeout(() => frameFourSemesters(layoutDir), 60);
+    return () => clearTimeout(timer);
+  }, [graph, layoutDir, frameFourSemesters]);
+
   const handleSyncCurrentProgram = async () => {
     setSyncing(true);
     setError(null);
     try {
-      const payload = activeProgram?.facultyId && activeProgram?.programCode
-        ? {
-            facultyId: activeProgram.facultyId,
-            facultyName: activeProgram.facultyName,
-            planType: activeProgram.planType,
-            programCode: activeProgram.programCode,
-            programName: activeProgram.programName,
-            language: activeProgram.language,
-          }
-        : undefined;
+      const payload =
+        activeProgram?.facultyId && activeProgram?.programCode
+          ? {
+              facultyId: activeProgram.facultyId,
+              facultyName: activeProgram.facultyName,
+              planType: activeProgram.planType,
+              programCode: activeProgram.programCode,
+              programName: activeProgram.programName,
+              language: activeProgram.language,
+            }
+          : undefined;
 
       const res = await fetch("/api/itu-prereq/sync", {
         method: "POST",
@@ -257,6 +308,38 @@ function DiagramCanvas({
     return findChain(selectedNodeId, graph.edges);
   }, [graph, selectedNodeId, selectedNode]);
 
+  // Compute dynamic positions for either horizontal (left->right) or vertical (top->bottom)
+  const positionedMap = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }>();
+    if (!graph) return map;
+
+    const bySem = new Map<number, DiagramNode[]>();
+    for (const n of graph.nodes) {
+      const list = bySem.get(n.data.semester) ?? [];
+      list.push(n);
+      bySem.set(n.data.semester, list);
+    }
+
+    graph.semesters.forEach((sem, semIdx) => {
+      const list = bySem.get(sem) ?? [];
+      list.forEach((n, itemIdx) => {
+        if (layoutDir === "horizontal") {
+          map.set(n.id, {
+            x: semIdx * H_COL_WIDTH,
+            y: H_TOP_OFFSET + itemIdx * (H_CARD_HEIGHT + H_ROW_GAP),
+          });
+        } else {
+          map.set(n.id, {
+            x: V_LEFT_OFFSET + itemIdx * (V_CARD_WIDTH + V_COL_GAP),
+            y: semIdx * V_ROW_HEIGHT,
+          });
+        }
+      });
+    });
+
+    return map;
+  }, [graph, layoutDir]);
+
   const { rfNodes, rfEdges } = useMemo(() => {
     if (!graph) return { rfNodes: [] as Node[], rfEdges: [] as Edge[] };
 
@@ -276,11 +359,18 @@ function DiagramCanvas({
     const headerNodes: Node[] = graph.semesters.map((sem, idx) => ({
       id: `__sem_${sem}`,
       type: "semesterHeader",
-      position: { x: idx * 280, y: 0 },
+      position:
+        layoutDir === "horizontal"
+          ? { x: idx * H_COL_WIDTH, y: 0 }
+          : { x: 0, y: idx * V_ROW_HEIGHT + 30 },
       draggable: false,
       selectable: false,
       focusable: false,
-      data: { semester: sem, count: semesterCounts.get(sem) ?? 0 },
+      data: {
+        semester: sem,
+        count: semesterCounts.get(sem) ?? 0,
+        direction: layoutDir,
+      },
     }));
 
     const courseAndElectiveNodes: Node[] = graph.nodes
@@ -311,9 +401,9 @@ function DiagramCanvas({
         return {
           id: n.id,
           type: n.type,
-          position: n.position,
+          position: positionedMap.get(n.id) ?? n.position,
           draggable: false,
-          data: { ...n.data, highlightState },
+          data: { ...n.data, highlightState, direction: layoutDir },
         };
       });
 
@@ -353,7 +443,7 @@ function DiagramCanvas({
           animated: Boolean(isHighlighted),
           label: e.relation === "OR" ? "VEYA" : undefined,
           labelStyle: {
-            fontSize: 9,
+            fontSize: 10,
             fontWeight: 700,
             fill: stroke,
           },
@@ -363,7 +453,7 @@ function DiagramCanvas({
           },
           style: {
             stroke,
-            strokeWidth: isHighlighted ? 2.5 : 1.5,
+            strokeWidth: isHighlighted ? 2.5 : 1.6,
             strokeDasharray: e.relation === "OR" ? "6 4" : undefined,
             opacity: isDimmed ? 0.12 : isHighlighted ? 1 : 0.65,
           },
@@ -380,7 +470,7 @@ function DiagramCanvas({
       rfNodes: [...headerNodes, ...courseAndElectiveNodes],
       rfEdges: styledEdges,
     };
-  }, [graph, selectedNodeId, chain, focusMode]);
+  }, [graph, selectedNodeId, chain, focusMode, layoutDir, positionedMap]);
 
   const searchMatches = useMemo(() => {
     if (!graph || !searchQuery.trim()) return [];
@@ -400,12 +490,12 @@ function DiagramCanvas({
 
   const handleJumpToNode = (nodeId: string) => {
     if (!graph) return;
-    const node = graph.nodes.find((n) => n.id === nodeId);
+    const pos = positionedMap.get(nodeId);
     setSelectedNodeId(nodeId);
     setSearchOpen(false);
     setSearchQuery("");
-    if (node) {
-      setCenter(node.position.x + 118, node.position.y + 56, {
+    if (pos) {
+      setCenter(pos.x + 124, pos.y + 63, {
         zoom: 1.05,
         duration: 350,
       });
@@ -429,6 +519,38 @@ function DiagramCanvas({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Layout Direction Switcher (Horizontal <-> Vertical) */}
+            <div
+              className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5"
+              role="group"
+              aria-label="Dallanma yönü"
+            >
+              <button
+                onClick={() => setLayoutDir("horizontal")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  layoutDir === "horizontal"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                }`}
+                title="Soldan sağa (Yatay)"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Yatay</span>
+              </button>
+              <button
+                onClick={() => setLayoutDir("vertical")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  layoutDir === "vertical"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                }`}
+                title="Yukarıdan aşağıya (Dikey)"
+              >
+                <ArrowDownUp className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Dikey</span>
+              </button>
+            </div>
+
             {/* Course Search */}
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -441,7 +563,7 @@ function DiagramCanvas({
                   setSearchOpen(true);
                 }}
                 placeholder="Ders ara (kod veya ad)..."
-                className="w-44 rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-7 text-xs outline-none focus:border-blue-500 sm:w-56"
+                className="w-40 rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-7 text-xs outline-none focus:border-blue-500 sm:w-52"
               />
               {searchQuery && (
                 <button
@@ -604,8 +726,9 @@ function DiagramCanvas({
             <span>Diyagram hazırlanıyor...</span>
           </div>
         ) : (
-          <div className="relative h-full min-w-0 flex-1">
+          <div ref={canvasWrapperRef} className="relative h-full min-w-0 flex-1">
             <ReactFlow
+              key={layoutDir}
               nodes={rfNodes}
               edges={rfEdges}
               nodeTypes={nodeTypes}
@@ -620,10 +743,8 @@ function DiagramCanvas({
                 setFocusMode(false);
                 setSearchOpen(false);
               }}
-              fitView
-              fitViewOptions={{ padding: 0.14 }}
-              minZoom={0.25}
-              maxZoom={1.6}
+              minZoom={0.35}
+              maxZoom={1.75}
               proOptions={{ hideAttribution: true }}
             >
               <Background gap={20} size={1} />

@@ -8,6 +8,7 @@ import type { DiagramCourseNodeData } from "../types";
 
 export interface CourseNodeRuntimeData extends DiagramCourseNodeData {
   highlightState?: "selected" | "ancestor" | "descendant" | "dimmed" | "normal";
+  direction?: "horizontal" | "vertical";
 }
 
 function branchBadgeColor(branch: string): string {
@@ -31,11 +32,12 @@ function branchBadgeColor(branch: string): string {
 function CourseNodeComponent({ data }: NodeProps) {
   const d = data as unknown as CourseNodeRuntimeData;
   const state = d.highlightState ?? "normal";
+  const isVertical = d.direction === "vertical";
 
   return (
     <div
       className={cn(
-        "group relative w-[236px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3 py-2.5 text-left shadow-xs transition-all duration-150",
+        "group relative w-[248px] cursor-pointer rounded-xl border bg-[var(--surface)] px-3.5 py-3 text-left shadow-xs transition-all duration-150",
         state === "normal" &&
           "border-[var(--border)] hover:border-blue-500/60 hover:shadow-md",
         state === "selected" &&
@@ -49,48 +51,48 @@ function CourseNodeComponent({ data }: NodeProps) {
     >
       <Handle
         type="target"
-        position={Position.Left}
-        className="!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500"
+        position={isVertical ? Position.Top : Position.Left}
+        className="!h-2.5 !w-2.5 !border-0 !bg-slate-400 dark:!bg-slate-500"
       />
 
-      <div className="mb-1 flex items-center justify-between gap-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <span
           className={cn(
-            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-wide",
+            "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-bold tracking-wide",
             branchBadgeColor(d.branchCode)
           )}
         >
           {d.code}
         </span>
         {d.credits !== null && (
-          <span className="text-[10px] font-medium text-[var(--text-muted)]">
+          <span className="text-[11px] font-medium text-[var(--text-muted)]">
             {d.credits} Kr{d.ects ? ` · ${d.ects} AKTS` : ""}
           </span>
         )}
       </div>
 
       <div
-        className="line-clamp-2 min-h-[30px] text-xs font-medium leading-snug text-[var(--text)]"
+        className="line-clamp-2 min-h-[34px] text-[13px] font-medium leading-snug text-[var(--text)]"
         title={d.title}
       >
         {d.title}
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-        <span className="inline-flex items-center gap-0.5" title="Ön şart sayısı">
-          <ArrowUpLeft className="h-3 w-3 text-amber-500" />
+      <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1" title="Ön şart sayısı">
+          <ArrowUpLeft className="h-3.5 w-3.5 text-amber-500" />
           {d.prereqCount} ön şart
         </span>
-        <span className="inline-flex items-center gap-0.5" title="Açtığı ders sayısı">
-          <ArrowDownRight className="h-3 w-3 text-emerald-500" />
+        <span className="inline-flex items-center gap-1" title="Açtığı ders sayısı">
+          <ArrowDownRight className="h-3.5 w-3.5 text-emerald-500" />
           {d.unlocksCount} açar
         </span>
       </div>
 
       <Handle
         type="source"
-        position={Position.Right}
-        className="!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500"
+        position={isVertical ? Position.Bottom : Position.Right}
+        className="!h-2.5 !w-2.5 !border-0 !bg-slate-400 dark:!bg-slate-500"
       />
     </div>
   );
