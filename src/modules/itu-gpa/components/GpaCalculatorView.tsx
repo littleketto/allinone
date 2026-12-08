@@ -12,6 +12,7 @@ import type { ElectiveCourseItem } from "@/modules/itu-prereq/types";
 import {
   calculateGpaSummary,
   CHRONOLOGICAL_TERMS,
+  formatCredits,
   formatGpa,
 } from "../engine/gpaCalculator";
 import type {
@@ -726,6 +727,35 @@ export function GpaCalculatorView({
             onClose={() => setElectivePickerTarget(null)}
           />
         )}
+
+      {/* Floating bottom-right AGNO & Credit mini badge */}
+      {curriculum && (
+        <div className="fixed bottom-4 right-4 z-30 flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]/85 px-3 py-2 font-mono text-xs shadow-lg backdrop-blur-md transition-all hover:border-blue-500/40 hover:bg-[var(--surface)]">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-sans text-[var(--text-muted)]">
+              AGNO
+            </span>
+            <span className="font-bold text-[var(--text)]">
+              {formatGpa(summary.gpa)}
+            </span>
+            {summary.hasSimulation && summary.simulatedGpa !== null && (
+              <>
+                <span className="text-violet-500">→</span>
+                <span className="font-bold text-violet-600 dark:text-violet-400">
+                  {formatGpa(summary.simulatedGpa)}
+                </span>
+              </>
+            )}
+          </div>
+          <span className="h-3.5 w-px bg-[var(--border)]" />
+          <div className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+            <span className="font-semibold text-[var(--text)]">
+              {formatCredits(summary.completedCredits)}
+            </span>
+            <span>Kr</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
