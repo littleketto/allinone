@@ -1,4 +1,9 @@
-export type ModuleIconName = "git-fork" | "layout-grid" | "calendar" | "book-open";
+export type ModuleIconName =
+  | "git-fork"
+  | "calculator"
+  | "layout-grid"
+  | "calendar"
+  | "book-open";
 
 export interface AppModule {
   id: string;
@@ -21,6 +26,18 @@ export const ALL_MODULES: AppModule[] = [
       "İTÜ ÖBS müfredatlarını ve ders ön şartlarını otomatik çekip etkileşimli bağımlılık zinciri olarak görselleştirir.",
     href: "/itu-prereq",
     icon: "git-fork",
+    category: "Akademik",
+    status: "active",
+    badge: "v1",
+  },
+  {
+    id: "itu-gpa",
+    name: "İTÜ Not & GNO Hesaplayıcı",
+    shortName: "GNO Hesapla",
+    description:
+      "Kendi İTÜ müfredatını seçip harf notlarını girerek AGNO/DNO hesapla, yaz dönemi ve ek ders ekle, ders tekrarı simülasyonu yap.",
+    href: "/itu-gpa",
+    icon: "calculator",
     category: "Akademik",
     status: "active",
     badge: "v1",

@@ -4,37 +4,16 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  GitFork,
   LayoutGrid,
   Menu,
   Moon,
   Sun,
   X,
   Sparkles,
-  Calendar,
-  BookOpen,
 } from "lucide-react";
-import { ALL_MODULES, type ModuleIconName } from "@/core/registry/modules";
+import { ALL_MODULES } from "@/core/registry/modules";
+import { ModuleIcon } from "@/core/components/ModuleIcon";
 import { cn } from "@/core/lib/utils";
-
-function ModuleIcon({
-  name,
-  className,
-}: {
-  name: ModuleIconName;
-  className?: string;
-}) {
-  switch (name) {
-    case "git-fork":
-      return <GitFork className={className} />;
-    case "calendar":
-      return <Calendar className={className} />;
-    case "book-open":
-      return <BookOpen className={className} />;
-    default:
-      return <LayoutGrid className={className} />;
-  }
-}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, GitFork, Layers, PlusCircle } from "lucide-react";
+import { ArrowRight, Layers, PlusCircle } from "lucide-react";
 import { ALL_MODULES } from "@/core/registry/modules";
+import { ModuleIcon } from "@/core/components/ModuleIcon";
 
 export default function HomePage() {
   return (
@@ -29,7 +30,7 @@ export default function HomePage() {
             <div>
               <div className="mb-4 flex items-center justify-between">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
-                  <GitFork className="h-5 w-5" />
+                  <ModuleIcon name={mod.icon} className="h-5 w-5" />
                 </span>
                 <span className="rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                   {mod.category}
